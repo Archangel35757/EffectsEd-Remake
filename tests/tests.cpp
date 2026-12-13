@@ -13595,7 +13595,8 @@ void testPk3SearchOrder() {
 
     // Zwei .shader-Dateien mit demselben Shader: ScanAndLoadShaderFiles haengt
     // die Dateien RUECKWAERTS aneinander, FindShaderInShaderText nimmt den
-    // ersten Treffer — die alphabetisch letzte Datei gewinnt.
+    // ersten Treffer. Bei losen Dateien gilt die Fundfolge des Dateisystems,
+    // nicht die alphabetische Reihenfolge (siehe engineShaderOrder).
     const fs::path shaders = fs::temp_directory_path() / "efxed_shaderorder";
     fs::remove_all(shaders);
     fs::create_directories(shaders / "shaders");
@@ -13603,9 +13604,18 @@ void testPk3SearchOrder() {
           << "gfx/doppelt\n{\n\t{\n\t\tmap gfx/aus_a.tga\n\t}\n}\n"; }
     { std::ofstream(shaders / "shaders" / "b.shader")
           << "gfx/doppelt\n{\n\t{\n\t\tmap gfx/aus_b.tga\n\t}\n}\n"; }
+    // Die Fundfolge ist plattform- und dateisystemabhaengig. Beide Dateien
+    // liegen im selben Suchpfad; die zuletzt gefundene Datei muss gewinnen.
+    std::string expected;
+    for (const auto& entry : fs::recursive_directory_iterator(shaders)) {
+        if (!entry.is_regular_file()) continue;
+        if (entry.path().filename() == "a.shader") expected = "gfx/aus_a.tga";
+        if (entry.path().filename() == "b.shader") expected = "gfx/aus_b.tga";
+    }
     const Index twice = scan(shaders.string());
-    check(twice.mapOf("gfx/doppelt") == "gfx/aus_b.tga",
-          "doppelter Shader: die alphabetisch letzte .shader-Datei gewinnt");
+    check(!expected.empty() && twice.shaderFilesRead == 2 &&
+              twice.mapOf("gfx/doppelt") == expected,
+          "doppelter Shader: die zuletzt gefundene lose .shader-Datei gewinnt");
     fs::remove_all(shaders);
 }
 

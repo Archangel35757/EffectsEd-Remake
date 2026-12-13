@@ -3523,7 +3523,7 @@ void testScene() {
 
     // Das Gitter: 20 Einheiten je Feld (gemessen; Ravens Anleitung sagt
     // "one foot", das Original zeichnet 20 Einheiten). Ohne Waende auf der
-    // grossen Bodenflaeche x -400..400, y -560..560.
+    // grossen Bodenflaeche x -400..400, y -600..600.
     LineSet grid = buildGrid(size, worldScale, rgba(80, 80, 90), rgba(120, 120, 130));
     const size_t expectedLines = static_cast<size_t>(800 / 20 + 1) +
                                  static_cast<size_t>(1200 / 20 + 1);
@@ -3584,7 +3584,7 @@ void testScene() {
             openMaxX = std::max(openMaxX, v.pos[0]);
             openMaxY = std::max(openMaxY, v.pos[1]);
         }
-        check(openMaxX == 400.0f && openMaxY == 560.0f, "die Ebene reicht bis 400 / 560");
+        check(openMaxX == 400.0f && openMaxY == 600.0f, "die Ebene reicht bis 400 / 600");
 
         // Sonnenlicht.
         check(sunLambert({0, 0, 1}, {0, 0, 1}, 0.0f) > 0.99f,

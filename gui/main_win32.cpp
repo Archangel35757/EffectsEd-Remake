@@ -832,7 +832,9 @@ static bool runSession(efx::gui::App& app, efx::render::Backend preferred,
             efx::diag::Step attempt(std::string("probe: ") +
                                     efx::render::backendName(backend));
             efx::render::Probe probe;
-            auto candidate = efx::render::createRenderer(backend, hwnd, probe);
+            auto candidate = efx::render::createRenderer(backend, hwnd, probe,
+                app.settings().externalGLSL ? exeDirectory() + "/glsl/generic.glsl"
+                                            : std::string{});
             probes.push_back(probe);
             if (candidate && probe.available) {
                 efx::diag::info(probe.adapter + ", " + probe.version);

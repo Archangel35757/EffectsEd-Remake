@@ -68,6 +68,7 @@ struct Settings {
     std::string themeId = "dark";
     std::string languageCode;   // leer = aus den Systemeinstellungen ableiten
     std::string rendererCode = "d3d11";
+    bool externalGLSL = false;  // Developer-only OpenGL shader override.
 
     // Anzeigeschalter, gleiche Bedeutung wie im Ansichtsmenue des Originals.
     bool drawAxes = true;

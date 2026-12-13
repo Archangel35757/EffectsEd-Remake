@@ -348,6 +348,7 @@ public:
 // gui/renderer_gl3.cpp und sind die einzigen Dateien, die Direct3D
 // beziehungsweise OpenGL einbinden.
 std::unique_ptr<Renderer> createRenderer(Backend backend, void* windowHandle,
-                                         Probe& probe);
+                                         Probe& probe,
+                                         const std::string& externalGLSLPath = {});
 
 }  // namespace efx::render

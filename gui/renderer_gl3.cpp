@@ -8,6 +8,12 @@
 
 #include <cstddef>
 #include <cstring>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+
+#include "efx/external_glsl.h"
+#include "efx/paths.h"
 
 // Die Windows-Header bringen nur OpenGL 1.1 mit. Was darueber hinausgeht, muss
 // zur Laufzeit ueber wglGetProcAddress geholt werden — es gibt keine
@@ -111,7 +117,8 @@ namespace {
 
 class GL3Renderer : public Renderer {
 public:
-    bool create(HWND hwnd, Probe& probe) {
+    bool create(HWND hwnd, Probe& probe, const std::string& externalGLSLPath) {
+        if (!externalGLSLPath.empty()) externalPath_ = paths::fromUtf8(externalGLSLPath);
         hwnd_ = hwnd;
         dc_ = GetDC(hwnd);
         if (!dc_) {
@@ -226,7 +233,10 @@ public:
     Backend backend() const override { return Backend::OpenGL3; }
     const Probe& probe() const override { return probe_; }
 
-    void newFrame() override { ImGui_ImplOpenGL3_NewFrame(); }
+    void newFrame() override {
+        pollExternalGLSL();  // GL context is current, before any viewport draws.
+        ImGui_ImplOpenGL3_NewFrame();
+    }
 
     void clear(float r, float g, float b, float a) override {
         glViewport(0, 0, width_, height_);
@@ -647,6 +657,7 @@ private:
 
     GLuint compileShader(GLenum type, const char* source) {
         const GLuint shader = gl::CreateShader(type);
+        if (!shader) return 0;
         gl::ShaderSource(shader, 1, &source, nullptr);
         gl::CompileShader(shader);
         GLint ok = 0;
@@ -659,6 +670,110 @@ private:
             return 0;
         }
         return shader;
+    }
+
+    // Compile into a candidate; never change the active program on failure.
+    GLuint buildViewportProgram(const char* vertexSource, const char* fragmentSource) {
+        const GLuint vs = compileShader(GL_VERTEX_SHADER, vertexSource);
+        if (!vs) return 0;
+        const GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
+        if (!fs) {
+            gl::DeleteShader(vs);
+            return 0;
+        }
+        const GLuint candidate = gl::CreateProgram();
+        if (!candidate) {
+            gl::DeleteShader(vs);
+            gl::DeleteShader(fs);
+            return 0;
+        }
+        gl::AttachShader(candidate, vs);
+        gl::AttachShader(candidate, fs);
+        gl::LinkProgram(candidate);
+        gl::DeleteShader(vs);
+        gl::DeleteShader(fs);
+        GLint linked = 0;
+        gl::GetProgramiv(candidate, GL_LINK_STATUS, &linked);
+        if (!linked) {
+            char log[4096]{};
+            gl::GetProgramInfoLog(candidate, sizeof(log), nullptr, log);
+            diag::error(std::string("shader link: ") + log);
+            gl::DeleteProgram(candidate);
+            return 0;
+        }
+        return candidate;
+    }
+
+    void activateProgram(GLuint candidate) {
+        const GLuint old = program_;
+        program_ = candidate;
+        // Uniform locations are specific to each link, not to each name.
+        mvpLocation_ = gl::GetUniformLocation(program_, "uMVP");
+        textureLocation_ = gl::GetUniformLocation(program_, "uTexture");
+        alphaTestLocation_ = gl::GetUniformLocation(program_, "uAlphaTest");
+        lightCountLocation_ = gl::GetUniformLocation(program_, "uLightCount");
+        lightPosLocation_ = gl::GetUniformLocation(program_, "uLightPos");
+        lightColourLocation_ = gl::GetUniformLocation(program_, "uLightColour");
+        if (old && old != candidate && old != builtinProgram_) gl::DeleteProgram(old);
+    }
+
+    void pollExternalGLSL() {
+        if (externalPath_.empty()) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (now < nextShaderPoll_) return;
+        nextShaderPoll_ = now + std::chrono::milliseconds(250);
+
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const bool exists = fs::exists(externalPath_, ec);
+        if (ec) return; // transient filesystem error: keep the current program
+        if (!exists) {
+            if (!shaderStateKnown_ || externalPresent_) {
+                diag::info("External GLSL missing; using built-in viewport shader");
+                activateProgram(builtinProgram_);
+            }
+            shaderStateKnown_ = true;
+            externalPresent_ = false;
+            return;
+        }
+        const auto stamp = fs::last_write_time(externalPath_, ec);
+        if (ec) return;
+        const auto size = fs::file_size(externalPath_, ec);
+        if (ec) return;
+        if (shaderStateKnown_ && externalPresent_ &&
+            stamp == externalStamp_ && size == externalSize_) return;
+
+        // Do not retry a rejected version each frame. Saving a new version
+        // (or removing and restoring the file) triggers another attempt.
+        shaderStateKnown_ = true;
+        externalPresent_ = true;
+        externalStamp_ = stamp;
+        externalSize_ = size;
+        diag::info("Loading external GLSL: " + paths::toUtf8(externalPath_));
+        if (size == 0 || size > 1024 * 1024) {
+            diag::warn("External GLSL empty or too large; keeping previous shader");
+            return;
+        }
+        std::ifstream input(externalPath_, std::ios::binary);
+        std::string source(static_cast<size_t>(size), '\0');
+        if (!input.read(source.data(), static_cast<std::streamsize>(size))) {
+            // May be a file being saved; retry at the next poll.
+            shaderStateKnown_ = false;
+            diag::warn("External GLSL read failed; keeping previous shader");
+            return;
+        }
+        std::string vertex, fragment;
+        if (!splitExternalGLSL(source, vertex, fragment)) {
+            diag::warn("External GLSL requires one Vertex and one Fragment section; keeping previous shader");
+            return;
+        }
+        const GLuint candidate = buildViewportProgram(vertex.c_str(), fragment.c_str());
+        if (!candidate) {
+            diag::warn("External GLSL rejected; keeping previous shader");
+            return;
+        }
+        activateProgram(candidate);
+        diag::info("External GLSL activated");
     }
 
     bool createViewportResources() {
@@ -723,32 +838,10 @@ private:
             "    fragColor = c;\n"
             "}\n";
 
-        const GLuint vertexShader = compileShader(GL_VERTEX_SHADER, vertexSource);
-        const GLuint fragmentShader = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
-        if (!vertexShader || !fragmentShader) return false;
-
-        program_ = gl::CreateProgram();
-        gl::AttachShader(program_, vertexShader);
-        gl::AttachShader(program_, fragmentShader);
-        gl::LinkProgram(program_);
-        gl::DeleteShader(vertexShader);
-        gl::DeleteShader(fragmentShader);
-
-        GLint linked = 0;
-        gl::GetProgramiv(program_, GL_LINK_STATUS, &linked);
-        if (!linked) {
-            char log[1024]{};
-            gl::GetProgramInfoLog(program_, sizeof(log), nullptr, log);
-            diag::error(std::string("shader link: ") + log);
-            return false;
-        }
-
-        mvpLocation_ = gl::GetUniformLocation(program_, "uMVP");
-        textureLocation_ = gl::GetUniformLocation(program_, "uTexture");
-        alphaTestLocation_ = gl::GetUniformLocation(program_, "uAlphaTest");
-        lightCountLocation_ = gl::GetUniformLocation(program_, "uLightCount");
-        lightPosLocation_ = gl::GetUniformLocation(program_, "uLightPos");
-        lightColourLocation_ = gl::GetUniformLocation(program_, "uLightColour");
+        builtinProgram_ = buildViewportProgram(vertexSource, fragmentSource);
+        if (!builtinProgram_) return false;
+        activateProgram(builtinProgram_);
+        pollExternalGLSL();
 
         gl::GenVertexArrays(1, &vao_);
         gl::GenBuffers(1, &vbo_);
@@ -803,6 +896,13 @@ private:
     int viewHeight_ = 0;
 
     GLuint program_ = 0;
+    GLuint builtinProgram_ = 0;
+    std::filesystem::path externalPath_;
+    std::chrono::steady_clock::time_point nextShaderPoll_{};
+    std::filesystem::file_time_type externalStamp_{};
+    uintmax_t externalSize_ = 0;
+    bool shaderStateKnown_ = false;
+    bool externalPresent_ = false;
     GLuint vao_ = 0;
     GLuint vbo_ = 0;
     GLuint ibo_ = 0;
@@ -817,10 +917,11 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Renderer> createGL3(void* windowHandle, Probe& probe) {
+std::unique_ptr<Renderer> createGL3(void* windowHandle, Probe& probe,
+                                    const std::string& externalGLSLPath) {
     probe.backend = Backend::OpenGL3;
     auto renderer = std::make_unique<GL3Renderer>();
-    if (!renderer->create(static_cast<HWND>(windowHandle), probe)) return nullptr;
+    if (!renderer->create(static_cast<HWND>(windowHandle), probe, externalGLSLPath)) return nullptr;
     return renderer;
 }
 
@@ -829,12 +930,13 @@ std::unique_ptr<Renderer> createGL3(void* windowHandle, Probe& probe) {
 std::unique_ptr<Renderer> createD3D11(void* windowHandle, Probe& probe);
 
 std::unique_ptr<Renderer> createRenderer(Backend backend, void* windowHandle,
-                                         Probe& probe) {
+                                         Probe& probe,
+                                         const std::string& externalGLSLPath) {
     probe = Probe{};
     probe.backend = backend;
     switch (backend) {
         case Backend::Direct3D11: return createD3D11(windowHandle, probe);
-        case Backend::OpenGL3: return createGL3(windowHandle, probe);
+        case Backend::OpenGL3: return createGL3(windowHandle, probe, externalGLSLPath);
     }
     probe.failure = "unknown graphics backend";
     return nullptr;

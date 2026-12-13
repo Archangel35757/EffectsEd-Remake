@@ -77,6 +77,7 @@ std::string Settings::toIni() const {
     out << "theme=" << themeId << "\n";
     out << "language=" << languageCode << "\n";
     out << "renderer=" << rendererCode << "\n";
+    out << "externalGLSL=" << (externalGLSL ? 1 : 0) << "\n";
     out << "splitProperties=" << split.propertiesFraction << "\n";
     out << "splitList=" << split.listFraction << "\n";
     out << "windowX=" << window.x << "\n";
@@ -170,6 +171,7 @@ Settings Settings::fromIni(const std::string& text) {
         if (key == "theme") s.themeId = value;
         else if (key == "language") s.languageCode = value;
         else if (key == "renderer") s.rendererCode = value;
+        else if (key == "externalGLSL") s.externalGLSL = toBool();
         else if (key == "splitProperties") s.split.propertiesFraction = toFloat();
         else if (key == "splitList") s.split.listFraction = toFloat();
         else if (key == "windowX") { s.window.x = toInt(); s.window.valid = true; }

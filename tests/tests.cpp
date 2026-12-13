@@ -17,6 +17,7 @@
 #include "efx/shader.h"
 #include "efx/theme.h"
 #include "efx/layout.h"
+#include "efx/external_glsl.h"
 #include "efx/i18n.h"
 #include "efx/renderer.h"
 #include "efx/paths.h"
@@ -1776,6 +1777,7 @@ void testLayout() {
     s.themeId = "midnight";
     s.languageCode = "ja";
     s.rendererCode = "gl3";
+    s.externalGLSL = true;
     s.split.propertiesFraction = 0.33f;
     s.split.listFraction = 0.2f;
     s.window = {120, 60, 1600, 900, true, true};
@@ -1793,6 +1795,26 @@ void testLayout() {
     check(back.themeId == "midnight", "Thema gespeichert");
     check(back.languageCode == "ja", "Sprache gespeichert");
     check(back.rendererCode == "gl3", "Grafikschnittstelle gespeichert");
+    check(back.externalGLSL, "external GLSL setting round trip");
+    check(!efx::layout::Settings::fromIni("renderer=gl3\n").externalGLSL,
+          "external GLSL defaults to off in older settings");
+    check(!efx::layout::Settings::fromIni("externalGLSL=0\n").externalGLSL,
+          "external GLSL explicitly disabled");
+    {
+        std::string vertex, fragment;
+        using efx::render::splitExternalGLSL;
+        check(splitExternalGLSL("/*[Vertex]*/\nV\n/*[Fragment]*/\nF\n", vertex, fragment) &&
+                  vertex == "\nV\n" && fragment == "\nF\n",
+              "external GLSL splits both stages");
+        check(!splitExternalGLSL("/*[Vertex]*/V", vertex, fragment),
+              "external GLSL rejects missing fragment");
+        check(!splitExternalGLSL("/*[Fragment]*/F/*[Vertex]*/V", vertex, fragment),
+              "external GLSL rejects reversed markers");
+        check(!splitExternalGLSL("/*[Vertex]*/V/*[Fragment]*/  \n", vertex, fragment),
+              "external GLSL rejects empty fragment");
+        check(!splitExternalGLSL("/*[Vertex]*/V/*[Vertex]*/V/*[Fragment]*/F", vertex, fragment),
+              "external GLSL rejects repeated markers");
+    }
     check(std::fabs(back.split.propertiesFraction - 0.33f) < 0.001f,
           "Teiler links/rechts gespeichert");
     check(std::fabs(back.split.listFraction - 0.2f) < 0.001f,

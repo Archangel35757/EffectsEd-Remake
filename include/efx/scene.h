@@ -27,6 +27,33 @@ struct Mesh {
     std::vector<uint16_t> indices;
 };
 
+// Native preview terrain uses its own 32-bit indices. The legacy Mesh above
+// remains unchanged for room geometry and dynamic FX.
+struct TerrainVertex {
+    float pos[3];
+    float uv[2];
+    uint32_t colour;
+    float normal[3];
+};
+
+struct TerrainMesh {
+    std::vector<TerrainVertex> vertices;
+    std::vector<uint32_t> indices;
+};
+
+struct TerrainSettings {
+    float width = 4096.0f;
+    float length = 4096.0f;
+    float elevation = 0.0f;
+    float spacing = 16.0f;
+    uint32_t colour = 0xFFFFFFFFu;
+};
+
+// Allocation guard for interactive preview. Invalid dimensions, spacing or
+// excessive subdivisions return an empty mesh, never a truncated mesh.
+constexpr uint32_t kMaxTerrainVertices = 1048576u;
+TerrainMesh buildTerrain(const TerrainSettings& settings);
+
 struct LineSet {
     std::vector<Vertex> vertices;  // paarweise: Anfang, Ende
 };

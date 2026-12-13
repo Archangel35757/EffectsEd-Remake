@@ -65,6 +65,50 @@ void addLine(LineSet& lines, const camera::Vec3& from, const camera::Vec3& to,
 
 }  // namespace
 
+TerrainMesh buildTerrain(const TerrainSettings& settings) {
+    TerrainMesh mesh;
+    if (!std::isfinite(settings.width) || !std::isfinite(settings.length) ||
+        !std::isfinite(settings.elevation) || !std::isfinite(settings.spacing) ||
+        settings.width <= 0.0f || settings.length <= 0.0f ||
+        settings.spacing <= 0.0f) return mesh;
+
+    const double nxReal = std::ceil(static_cast<double>(settings.width) / settings.spacing);
+    const double nyReal = std::ceil(static_cast<double>(settings.length) / settings.spacing);
+    if (nxReal >= kMaxTerrainVertices || nyReal >= kMaxTerrainVertices ||
+        (nxReal + 1.0) * (nyReal + 1.0) > kMaxTerrainVertices) return mesh;
+    const auto nx = static_cast<uint32_t>(nxReal);
+    const auto ny = static_cast<uint32_t>(nyReal);
+    const uint32_t stride = nx + 1u;
+    mesh.vertices.reserve(static_cast<size_t>(stride) * (ny + 1u));
+    mesh.indices.reserve(static_cast<size_t>(nx) * ny * 6u);
+    for (uint32_t y = 0; y <= ny; ++y) {
+        for (uint32_t x = 0; x <= nx; ++x) {
+            const float u = static_cast<float>(x) / static_cast<float>(nx);
+            const float v = static_cast<float>(y) / static_cast<float>(ny);
+            TerrainVertex vertex{};
+            vertex.pos[0] = (u - 0.5f) * settings.width;
+            vertex.pos[1] = (v - 0.5f) * settings.length;
+            vertex.pos[2] = settings.elevation;
+            vertex.uv[0] = u;
+            vertex.uv[1] = v;
+            vertex.colour = settings.colour;
+            vertex.normal[2] = 1.0f;
+            mesh.vertices.push_back(vertex);
+        }
+    }
+    for (uint32_t y = 0; y < ny; ++y) {
+        for (uint32_t x = 0; x < nx; ++x) {
+            const uint32_t a = y * stride + x;
+            const uint32_t b = a + 1u;
+            const uint32_t d = a + stride;
+            const uint32_t c = d + 1u;
+            // Counter-clockwise when viewed from +Z.
+            mesh.indices.insert(mesh.indices.end(), {a, b, c, a, c, d});
+        }
+    }
+    return mesh;
+}
+
 Mesh buildRoom(const RoomSize& size, float worldScale, uint32_t wallColour) {
     (void)worldScale;  // der Raum haengt nicht vom Massstab ab
     return buildRoomLit(size, worldScale, wallColour, RoomStyle::Enclosed, camera::Vec3{},

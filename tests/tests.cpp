@@ -3338,6 +3338,55 @@ void testFitDistance() {
     check(std::isfinite(view.distance()), "ein riesiger Wert ebenso");
 }
 
+void testTerrain() {
+    std::cout << "== Native terrain ==\n";
+    using namespace efx::scene;
+    TerrainSettings settings;
+    const auto mesh = buildTerrain(settings);
+    check(mesh.vertices.size() == 66049u, "terrain exceeds 16-bit vertex range");
+    check(mesh.indices.size() == 393216u, "terrain has 131072 triangles");
+    if (!mesh.vertices.empty() && !mesh.indices.empty()) {
+        check(*std::max_element(mesh.indices.begin(), mesh.indices.end()) == 66048u,
+              "terrain uses full 32-bit index range");
+        check(mesh.vertices.front().pos[0] == -2048.0f &&
+              mesh.vertices.front().pos[1] == -2048.0f &&
+              mesh.vertices.back().pos[0] == 2048.0f &&
+              mesh.vertices.back().pos[1] == 2048.0f, "terrain exact extents");
+        check(mesh.vertices.front().uv[0] == 0.0f && mesh.vertices.back().uv[0] == 1.0f &&
+              mesh.vertices.front().uv[1] == 0.0f && mesh.vertices.back().uv[1] == 1.0f,
+              "terrain UV bounds");
+        bool valid = true;
+        for (const auto& v : mesh.vertices) {
+            valid = valid && v.normal[0] == 0.0f && v.normal[1] == 0.0f &&
+                    v.normal[2] == 1.0f && v.pos[2] == 0.0f;
+        }
+        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            const auto a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
+            if (a >= mesh.vertices.size() || b >= mesh.vertices.size() ||
+                c >= mesh.vertices.size()) { valid = false; break; }
+            const auto& p = mesh.vertices[a].pos;
+            const auto& q = mesh.vertices[b].pos;
+            const auto& r = mesh.vertices[c].pos;
+            valid = valid && ((q[0]-p[0])*(r[1]-p[1]) -
+                              (q[1]-p[1])*(r[0]-p[0])) > 0.0f;
+        }
+        check(valid, "terrain normals, index bounds and winding");
+    }
+    settings.width = 35.0f; settings.length = 17.0f; settings.elevation = 7.0f;
+    const auto small = buildTerrain(settings);
+    check(small.vertices.size() == 12u && small.indices.size() == 36u,
+          "non-divisible terrain dimensions use ceil subdivisions");
+    check(!small.vertices.empty() && small.vertices.back().pos[2] == 7.0f &&
+          small.vertices.back().pos[0] == 17.5f && small.vertices.back().pos[1] == 8.5f,
+          "terrain exact partial-cell dimensions and elevation");
+    settings.spacing = 0.0f;
+    check(buildTerrain(settings).vertices.empty(), "reject zero terrain spacing");
+    settings.spacing = std::numeric_limits<float>::quiet_NaN();
+    check(buildTerrain(settings).vertices.empty(), "reject non-finite terrain spacing");
+    settings.spacing = 0.001f;
+    check(buildTerrain(settings).vertices.empty(), "reject excessive terrain allocation");
+}
+
 void testScene() {
     std::cout << "== Testraum ==\n";
     using namespace efx::scene;
@@ -15484,6 +15533,7 @@ int main(int argc, char** argv) {
     testBillboardFacing();
     testFitDistance();
     testScene();
+    testTerrain();
     testDiagLog();
     testJobs();
     testDiagnosticIdentity();

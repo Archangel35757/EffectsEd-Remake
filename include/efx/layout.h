@@ -221,10 +221,10 @@ struct Settings {
     // sofort ein Gefühl für Maßstab, weil Wände und Decke in bekanntem
     // Abstand stehen.
     int roomStyle = 0; // 3: tessellated terrain/ocean and sky
-    float terrainWidth = 4096.0f;
-    float terrainLength = 4096.0f;
-    float terrainElevation = 0.0f;
-    float terrainSpacing = 16.0f;
+    float terrainWidth = 800.0f;
+    float terrainLength = 1200.0f;
+    float terrainElevation = -20.0f;
+    float terrainSpacing = 8.0f;
     bool terrainWireframe = false;
     std::string terrainMaterial;
 

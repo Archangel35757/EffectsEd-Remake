@@ -210,7 +210,7 @@ void App::drawMenuBar() {
                 if (ImGui::MenuItem(tr(labels[k]), nullptr, settings_.roomStyle == style, enabled)) {
                     settings_.roomStyle = style;
                     geometryDirty_ = true;
-                    fitTerrainPending_ = style == 3;
+                    fitTerrainPending_ = false;
                 }
             }
             ImGui::Separator();

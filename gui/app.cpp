@@ -208,9 +208,9 @@ void App::rebuildGeometry() {
         terrain.length = settings_.terrainLength;
         terrain.elevation = settings_.terrainElevation;
         terrain.spacing = settings_.terrainSpacing;
+        terrain.colour = settings_.terrainMaterial.empty() ? scene::rgba(150, 150, 150) : 0xFFFFFFFFu;
         terrainMesh_ = scene::buildTerrain(terrain);
         ++terrainRevision_;
-        fitTerrainPending_ = true;
     }
 
     roomMesh_ = scene::buildRoomLit(roomSize_, worldScale, packColour(wall), style,
@@ -910,6 +910,14 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         camera_.projectionMatrix(innerW / innerH, renderer->wantsZeroToOneDepth());
     renderer->setCamera(view.data(), proj.data());
 
+    // Terrain sky uses the same rotation as the scene but no translation.
+    // Keep the legacy room/ground camera and sky path unchanged.
+    const bool terrainSky = settings_.roomStyle == 3 && renderer->supportsTerrain();
+    if (terrainSky) {
+        auto skyView = view;
+        skyView[12] = skyView[13] = skyView[14] = 0.0f;
+        renderer->setCamera(skyView.data(), proj.data());
+    }
     // Reihenfolge: erst der undurchsichtige Raum, dann die Linien darueber.
     // Andersherum verschwinden Gitter und Achsen hinter den Waenden.
     // Der Himmel zuerst, ohne Tiefenschreiben: er ist der Hintergrund, und
@@ -931,6 +939,8 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             static_cast<int>(sunMesh_.vertices.size()), sunMesh_.indices.data(),
             static_cast<int>(sunMesh_.indices.size()), render::kNoTexture);
     }
+
+    if (terrainSky) renderer->setCamera(view.data(), proj.data());
 
     // Die Wandtextur. Gerechnet statt geladen — das Original liefert
     // brick.jpg und die anderen mit, wir haben sie nicht.

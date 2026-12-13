@@ -303,8 +303,9 @@ Settings Settings::fromIni(const std::string& text) {
           s.terrainSpacing >= 0.01f && s.terrainSpacing <= 65536.0f) ||
         (std::ceil(static_cast<double>(s.terrainWidth) / s.terrainSpacing) + 1.0) *
         (std::ceil(static_cast<double>(s.terrainLength) / s.terrainSpacing) + 1.0) > 1048576.0) {
-        s.terrainWidth = s.terrainLength = 4096.0f;
-        s.terrainSpacing = 16.0f;
+        s.terrainWidth = 800.0f;
+        s.terrainLength = 1200.0f;
+        s.terrainSpacing = 8.0f;
     }
     if (std::fabs(s.terrainElevation) > 65536.0f) s.terrainElevation = 0.0f;
     // Aeltere Einstellungsdateien kennen nur "repeat" — ihre Wahl gilt.

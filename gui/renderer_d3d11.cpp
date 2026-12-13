@@ -17,6 +17,8 @@
 
 #include "efx/diag.h"
 #include "efx/renderer.h"
+#include "efx/scene.h"
+#include <cstddef>
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 
@@ -596,6 +598,50 @@ public:
                               static_cast<INT>(vertexBase_));
     }
 
+    bool supportsTerrain() const override { return true; }
+
+    bool drawTerrain(const scene::TerrainMesh& mesh, uint64_t revision,
+                     TextureId texture) override {
+        if (mesh.vertices.empty() || mesh.indices.empty()) return false;
+        static_assert(offsetof(scene::TerrainVertex, pos) == offsetof(Vertex, pos));
+        static_assert(offsetof(scene::TerrainVertex, uv) == offsetof(Vertex, uv));
+        static_assert(offsetof(scene::TerrainVertex, colour) == offsetof(Vertex, color));
+        if (!terrainVertexBuffer_ || !terrainIndexBuffer_ || terrainRevision_ != revision) {
+            D3D11_BUFFER_DESC vb{};
+            vb.ByteWidth = static_cast<UINT>(mesh.vertices.size() * sizeof(scene::TerrainVertex));
+            vb.Usage = D3D11_USAGE_IMMUTABLE;
+            vb.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            D3D11_SUBRESOURCE_DATA vd{};
+            vd.pSysMem = mesh.vertices.data();
+            ComPtr<ID3D11Buffer> newVB;
+            if (FAILED(device_->CreateBuffer(&vb, &vd, &newVB))) return false;
+            D3D11_BUFFER_DESC ib{};
+            ib.ByteWidth = static_cast<UINT>(mesh.indices.size() * sizeof(uint32_t));
+            ib.Usage = D3D11_USAGE_IMMUTABLE;
+            ib.BindFlags = D3D11_BIND_INDEX_BUFFER;
+            D3D11_SUBRESOURCE_DATA id{};
+            id.pSysMem = mesh.indices.data();
+            ComPtr<ID3D11Buffer> newIB;
+            if (FAILED(device_->CreateBuffer(&ib, &id, &newIB))) return false;
+            terrainVertexBuffer_ = newVB;
+            terrainIndexBuffer_ = newIB;
+            terrainRevision_ = revision;
+        }
+        ID3D11ShaderResourceView* srv = texture == kNoTexture ? whiteSrv_.Get()
+            : reinterpret_cast<ID3D11ShaderResourceView*>(texture);
+        context_->PSSetShaderResources(0, 1, &srv);
+        ID3D11SamplerState* sampler = clampTextures_.count(srv) ? clampSampler_.Get() : sampler_.Get();
+        context_->PSSetSamplers(0, 1, &sampler);
+        const UINT stride = sizeof(scene::TerrainVertex);
+        const UINT offset = 0;
+        ID3D11Buffer* vb = terrainVertexBuffer_.Get();
+        context_->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        context_->IASetIndexBuffer(terrainIndexBuffer_.Get(), DXGI_FORMAT_R32_UINT, 0);
+        context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context_->DrawIndexed(static_cast<UINT>(mesh.indices.size()), 0, 0);
+        return true;
+    }
+
     void drawLines(const Vertex* vertices, int vertexCount, float) override {
         if (vertexCount <= 0) return;
         if (!uploadVertices(vertices, vertexCount)) return;
@@ -1115,6 +1161,9 @@ private:
     ComPtr<ID3D11Buffer> constants_;
     ComPtr<ID3D11Buffer> vertexBuffer_;
     ComPtr<ID3D11Buffer> indexBuffer_;
+    ComPtr<ID3D11Buffer> terrainVertexBuffer_;
+    ComPtr<ID3D11Buffer> terrainIndexBuffer_;
+    uint64_t terrainRevision_ = 0;
     UINT vertexCapacity_ = 0;
     UINT indexCapacity_ = 0;
     UINT vertexUsed_ = 0;

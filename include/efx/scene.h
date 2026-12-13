@@ -42,10 +42,10 @@ struct TerrainMesh {
 };
 
 struct TerrainSettings {
-    float width = 4096.0f;
-    float length = 4096.0f;
-    float elevation = 0.0f;
-    float spacing = 16.0f;
+    float width = 800.0f;
+    float length = 1200.0f;
+    float elevation = -20.0f;
+    float spacing = 8.0f;
     uint32_t colour = 0xFFFFFFFFu;
 };
 
@@ -78,7 +78,7 @@ struct RoomSize {
     float ceilingZ = 60.0f;
     // Ohne Raum (Draw Room aus): eine grosse Bodenflaeche auf Bodenhoehe.
     float groundHalfX = 400.0f;
-    float groundHalfY = 560.0f;
+    float groundHalfY = 600.0f;
     // Gitter im Drahtgittermodus: 20 Einheiten je Feld auf jeder Flaeche
     // (das Handbuch sagt "one foot", gemessen sind es 20 Einheiten).
     float gridCell = 20.0f;

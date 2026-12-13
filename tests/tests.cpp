@@ -1813,7 +1813,7 @@ void testLayout() {
         check(efx::layout::Settings::fromIni("roomStyle=2\n").roomStyle == 2,
               "legacy Nothing environment remains value 2");
         const auto invalid = efx::layout::Settings::fromIni("terrainSpacing=0\n");
-        check(invalid.terrainSpacing == 16.0f, "invalid terrain settings reset");
+        check(invalid.terrainSpacing == 8.0f, "invalid terrain settings reset");
     }
     check(!efx::layout::Settings::fromIni("renderer=gl3\n").externalGLSL,
           "external GLSL defaults to off in older settings");
@@ -3361,6 +3361,14 @@ void testTerrain() {
     std::cout << "== Native terrain ==\n";
     using namespace efx::scene;
     TerrainSettings settings;
+    const auto defaultMesh = buildTerrain(settings);
+    check(defaultMesh.vertices.size() == 15251u && defaultMesh.indices.size() == 90000u,
+          "default 800 x 1200 terrain at spacing 8");
+    check(settings.width == 800.0f && settings.length == 1200.0f &&
+          settings.elevation == -20.0f, "terrain default footprint matches ground");
+    settings.width = settings.length = 4096.0f;
+    settings.spacing = 16.0f;
+    settings.elevation = 0.0f;
     const auto mesh = buildTerrain(settings);
     check(mesh.vertices.size() == 66049u, "terrain exceeds 16-bit vertex range");
     check(mesh.indices.size() == 393216u, "terrain has 131072 triangles");
@@ -3518,7 +3526,7 @@ void testScene() {
     // grossen Bodenflaeche x -400..400, y -560..560.
     LineSet grid = buildGrid(size, worldScale, rgba(80, 80, 90), rgba(120, 120, 130));
     const size_t expectedLines = static_cast<size_t>(800 / 20 + 1) +
-                                 static_cast<size_t>(1120 / 20 + 1);
+                                 static_cast<size_t>(1200 / 20 + 1);
     check(grid.vertices.size() == expectedLines * 2,
           "eine Linie je 20 Einheiten in beiden Richtungen");
 

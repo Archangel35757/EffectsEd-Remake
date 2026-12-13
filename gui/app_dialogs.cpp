@@ -864,7 +864,7 @@ void App::drawSunDialog() {
         ImGui::BeginDisabled(values[k] == 3 && (!renderer_ || !renderer_->supportsTerrain()));
         if (ImGui::RadioButton(tr(styles[k]), &settings_.roomStyle, values[k])) {
             geometryDirty_ = true;
-            fitTerrainPending_ = values[k] == 3;
+            fitTerrainPending_ = false;
         }
         ImGui::EndDisabled();
     }
@@ -951,6 +951,7 @@ void App::drawTerrainDialog() {
         const bool bounds = terrainDraft_.width <= 65536.0f &&
             terrainDraft_.length <= 65536.0f && terrainDraft_.spacing >= 0.01f &&
             terrainDraft_.spacing <= 65536.0f && std::fabs(terrainDraft_.elevation) <= 65536.0f;
+        terrainDraft_.colour = terrainDraftMaterial_[0] ? 0xFFFFFFFFu : scene::rgba(150, 150, 150);
         auto mesh = bounds ? scene::buildTerrain(terrainDraft_) : scene::TerrainMesh{};
         terrainInvalid_ = mesh.vertices.empty();
         if (!terrainInvalid_) {
@@ -963,7 +964,7 @@ void App::drawTerrainDialog() {
             terrainMesh_ = std::move(mesh);
             ++terrainRevision_;
             geometryDirty_ = true;
-            fitTerrainPending_ = settings_.roomStyle == 3;
+            fitTerrainPending_ = false;
             ImGui::CloseCurrentPopup();
         }
     }

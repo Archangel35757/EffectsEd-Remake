@@ -176,7 +176,7 @@ const Entry kTable[] = {
     {"Ground and sky", "Boden und Himmel", "地面和天空", "地面と空"},  // RoomOpenSky
     {"Nothing", "Nichts", "无", "なし"},  // RoomNone
     {"Tessellated terrain/ocean and sky", "Tesselliertes Gelände/Meer und Himmel", "细分地形/海洋与天空", "分割地形/海洋と空"},  // RoomTerrainSky
-    {"Terrain Properties...", "Geländeeigenschaften...", "地形属性...", "地形プロパティ..."},  // TerrainProperties
+    {"Terrain/Ocean Properties...", "Gelände-/Meereigenschaften...", "地形/海洋属性...", "地形/海洋プロパティ..."},  // TerrainProperties
     {"Width (X)", "Breite (X)", "宽度 (X)", "幅 (X)"},  // TerrainWidth
     {"Length (Y)", "Länge (Y)", "长度 (Y)", "長さ (Y)"},  // TerrainLength
     {"Elevation (Z)", "Höhe (Z)", "高度 (Z)", "高さ (Z)"},  // TerrainElevation
@@ -185,7 +185,7 @@ const Entry kTable[] = {
     {"Terrain wireframe", "Gelände-Drahtgitter", "地形线框", "地形ワイヤーフレーム"},  // TerrainWire
     {"Fit terrain", "Gelände einpassen", "适应地形", "地形に合わせる"},  // TerrainFit
     {"Invalid or oversized terrain.", "Ungültiges oder zu großes Gelände.", "地形无效或过大。", "無効または過大な地形。"},  // TerrainInvalid
-    {"Terrain preview requires OpenGL 3.", "Geländevorschau benötigt OpenGL 3.", "地形预览需要 OpenGL 3。", "地形プレビューには OpenGL 3 が必要です。"},  // TerrainGLOnly
+    {"Terrain preview is unavailable on this renderer.", "Geländevorschau ist mit diesem Renderer nicht verfügbar.", "此渲染器不支持地形预览。", "このレンダラーでは地形プレビューを利用できません。"},  // TerrainGLOnly
     {"Sun and Sky", "Sonne und Himmel", "太阳与天空", "太陽と空"},  // DialogSun
     {"Sunlight", "Sonnenlicht", "阳光", "太陽光"},  // SunEnabled
     {"Direction to the sun", "Richtung zur Sonne", "朝向太阳的方向", "太陽の方向"},  // SunDirection

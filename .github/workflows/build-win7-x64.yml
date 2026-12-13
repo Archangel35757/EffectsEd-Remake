@@ -1,0 +1,55 @@
+name: EffectsED Windows x64 baseline
+
+on:
+  push:
+    branches:
+      - experimental
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix cmake ninja-build
+          x86_64-w64-mingw32-g++ --version
+
+      - name: Run native regression tests
+        run: |
+          cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-native --parallel 2
+          ctest --test-dir build-native --output-on-failure
+
+      - name: Retrieve ImGui
+        run: git clone --depth 1 --branch v1.91.5 https://github.com/ocornut/imgui.git "$RUNNER_TEMP/imgui"
+
+      - name: Compile Windows x64
+        run: IMGUI_DIR="$RUNNER_TEMP/imgui" bash tools/build_win7.sh "$PWD/out-win7"
+
+      - name: Verify executable compatibility and architecture
+        run: |
+          python3 tools/check_win7_exe.py out-win7/efxed.exe
+          file out-win7/efxed.exe
+          python3 -c 'import struct; d=open("out-win7/efxed.exe","rb").read(); p=struct.unpack_from("<I",d,60)[0]; assert d[p:p+4]==b"PE\0\0" and struct.unpack_from("<H",d,p+4)[0]==0x8664 and struct.unpack_from("<H",d,p+24)[0]==0x20b, "Not an AMD64 PE32+ executable"'
+          sha256sum out-win7/efxed.exe > out-win7/SHA256.txt
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: EffectsED-Win7-Win81-x64
+          path: |
+            out-win7/efxed.exe
+            out-win7/SHA256.txt
+          if-no-files-found: error
+          retention-days: 30

@@ -220,7 +220,13 @@ struct Settings {
     // Geschlossen ist die Voreinstellung, wie im Original — der Kasten gibt
     // sofort ein Gefühl für Maßstab, weil Wände und Decke in bekanntem
     // Abstand stehen.
-    int roomStyle = 0;
+    int roomStyle = 0; // 3: tessellated terrain/ocean and sky
+    float terrainWidth = 4096.0f;
+    float terrainLength = 4096.0f;
+    float terrainElevation = 0.0f;
+    float terrainSpacing = 16.0f;
+    bool terrainWireframe = false;
+    std::string terrainMaterial;
 
     // Zuletzt geöffnete Dateien, neueste zuerst.
     std::vector<std::string> recentFiles;

@@ -342,7 +342,7 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
                   RoomStyle style, const camera::Vec3& sunDirection, float ambient,
                   bool sunEnabled, bool includeWalls) {
     Mesh mesh;
-    if (style == RoomStyle::None) return mesh;
+    if (style == RoomStyle::None || style == RoomStyle::TerrainSky) return mesh;
     (void)worldScale;  // der Raum haengt nicht vom Massstab ab (gemessen)
 
     // Helligkeit je Flaeche wie im Original (Lichtmodell mit Umgebung 0.4,

@@ -30,6 +30,8 @@
 #include <string>
 #include <vector>
 
+namespace efx::scene { struct TerrainMesh; }
+
 namespace efx::render {
 
 enum class Backend {
@@ -284,6 +286,11 @@ public:
     virtual void drawTriangles(const Vertex* vertices, int vertexCount,
                                const unsigned short* indices, int indexCount,
                                TextureId texture) = 0;
+    // Optional native terrain path; legacy dynamic FX remains 16-bit.
+    virtual bool supportsTerrain() const { return false; }
+    virtual bool drawTerrain(const scene::TerrainMesh&, uint64_t, TextureId) {
+        return false;
+    }
     virtual void drawLines(const Vertex* vertices, int vertexCount,
                            float width) = 0;
     // Wie beginViewport, aber die FARBE bleibt stehen — nur die Tiefe wird

@@ -13,6 +13,7 @@
 #include <fstream>
 
 #include "efx/external_glsl.h"
+#include "efx/scene.h"
 #include "efx/paths.h"
 
 // Die Windows-Header bringen nur OpenGL 1.1 mit. Was darueber hinausgeht, muss
@@ -27,6 +28,7 @@
 #define GL_ARRAY_BUFFER                   0x8892
 #define GL_ELEMENT_ARRAY_BUFFER           0x8893
 #define GL_STREAM_DRAW                    0x88E0
+#define GL_STATIC_DRAW                    0x88E4
 #define GL_FRAGMENT_SHADER                0x8B30
 #define GL_VERTEX_SHADER                  0x8B31
 #define GL_COMPILE_STATUS                 0x8B81
@@ -510,6 +512,50 @@ public:
         glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_SHORT, nullptr);
     }
 
+    bool supportsTerrain() const override { return true; }
+
+    bool drawTerrain(const scene::TerrainMesh& mesh, uint64_t revision,
+                     TextureId texture) override {
+        if (mesh.vertices.empty() || mesh.indices.empty()) return false;
+        if (!terrainVao_) gl::GenVertexArrays(1, &terrainVao_);
+        if (!terrainVbo_) gl::GenBuffers(1, &terrainVbo_);
+        if (!terrainIbo_) gl::GenBuffers(1, &terrainIbo_);
+        if (!terrainVao_ || !terrainVbo_ || !terrainIbo_) return false;
+        gl::BindVertexArray(terrainVao_);
+        if (!terrainUploaded_ || terrainRevision_ != revision) {
+            gl::BindBuffer(GL_ARRAY_BUFFER, terrainVbo_);
+            gl::BufferData(GL_ARRAY_BUFFER,
+                           static_cast<GLsizeiptrARB_>(mesh.vertices.size() * sizeof(scene::TerrainVertex)),
+                           mesh.vertices.data(), GL_STATIC_DRAW);
+            gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, terrainIbo_);
+            gl::BufferData(GL_ELEMENT_ARRAY_BUFFER,
+                           static_cast<GLsizeiptrARB_>(mesh.indices.size() * sizeof(uint32_t)),
+                           mesh.indices.data(), GL_STATIC_DRAW);
+            gl::EnableVertexAttribArray(0);
+            gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(scene::TerrainVertex),
+                                    reinterpret_cast<const void*>(offsetof(scene::TerrainVertex, pos)));
+            gl::EnableVertexAttribArray(1);
+            gl::VertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(scene::TerrainVertex),
+                                    reinterpret_cast<const void*>(offsetof(scene::TerrainVertex, uv)));
+            gl::EnableVertexAttribArray(2);
+            gl::VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(scene::TerrainVertex),
+                                    reinterpret_cast<const void*>(offsetof(scene::TerrainVertex, colour)));
+            gl::EnableVertexAttribArray(3);
+            gl::VertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(scene::TerrainVertex),
+                                    reinterpret_cast<const void*>(offsetof(scene::TerrainVertex, normal)));
+            terrainRevision_ = revision;
+            terrainUploaded_ = true;
+        }
+        gl::ActiveTexture(0x84C0);
+        glBindTexture(GL_TEXTURE_2D, texture == kNoTexture ? whiteTexture_
+                                                        : static_cast<GLuint>(texture));
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(mesh.indices.size()),
+                       GL_UNSIGNED_INT, nullptr);
+        gl::BindVertexArray(vao_);
+        gl::BindBuffer(GL_ARRAY_BUFFER, vbo_);
+        return true;
+    }
+
     void drawLines(const Vertex* vertices, int vertexCount, float width) override {
         if (vertexCount <= 0) return;
         bindVertices(vertices, vertexCount);
@@ -906,6 +952,11 @@ private:
     GLuint vao_ = 0;
     GLuint vbo_ = 0;
     GLuint ibo_ = 0;
+    GLuint terrainVao_ = 0;
+    GLuint terrainVbo_ = 0;
+    GLuint terrainIbo_ = 0;
+    uint64_t terrainRevision_ = 0;
+    bool terrainUploaded_ = false;
     GLint mvpLocation_ = -1;
     GLint textureLocation_ = -1;
     GLint alphaTestLocation_ = -1;

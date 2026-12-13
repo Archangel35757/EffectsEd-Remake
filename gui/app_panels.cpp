@@ -202,14 +202,22 @@ void App::drawMenuBar() {
         ImGui::MenuItem(tr(Str::ViewLegacyDrawOrder), nullptr, &settings_.legacyDrawOrder);
         hint(Str::HintLegacyDrawOrder);
         if (ImGui::BeginMenu(tr(Str::ViewRoomStyle))) {
-            const Str labels[] = {Str::RoomEnclosed, Str::RoomOpenSky, Str::RoomNone};
-            for (int i = 0; i < 3; ++i) {
-                if (ImGui::MenuItem(tr(labels[i]), nullptr,
-                                    settings_.roomStyle == i)) {
-                    settings_.roomStyle = i;
+            const Str labels[] = {Str::RoomEnclosed, Str::RoomOpenSky, Str::RoomTerrainSky, Str::RoomNone};
+            const int styles[] = {0, 1, 3, 2};
+            for (int k = 0; k < 4; ++k) {
+                const int style = styles[k];
+                const bool enabled = style != 3 || (renderer_ && renderer_->supportsTerrain());
+                if (ImGui::MenuItem(tr(labels[k]), nullptr, settings_.roomStyle == style, enabled)) {
+                    settings_.roomStyle = style;
                     geometryDirty_ = true;
+                    fitTerrainPending_ = style == 3;
                 }
             }
+            ImGui::Separator();
+            if (ImGui::MenuItem(tr(Str::TerrainProperties))) showTerrainDialog_ = true;
+            if (ImGui::MenuItem(tr(Str::TerrainFit), nullptr, false,
+                                settings_.roomStyle == 3 && renderer_ && renderer_->supportsTerrain()))
+                fitTerrainPending_ = true;
             ImGui::EndMenu();
         }
         if (ImGui::MenuItem(tr(Str::DialogSun))) showSunDialog_ = true;

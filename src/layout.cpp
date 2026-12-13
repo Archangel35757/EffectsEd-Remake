@@ -132,6 +132,12 @@ std::string Settings::toIni() const {
     out << "windSpeed=" << windSpeed << "\n";
     out << "windFlagPos=" << windFlagPos[0] << " " << windFlagPos[1] << "\n";
     out << "roomStyle=" << roomStyle << "\n";
+    out << "terrainWidth=" << terrainWidth << "\n";
+    out << "terrainLength=" << terrainLength << "\n";
+    out << "terrainElevation=" << terrainElevation << "\n";
+    out << "terrainSpacing=" << terrainSpacing << "\n";
+    out << "terrainWireframe=" << (terrainWireframe ? 1 : 0) << "\n";
+    out << "terrainMaterial=" << terrainMaterial << "\n";
     // Ein Eintrag je Zeile. Pfade koennen alles enthalten ausser einem
     // Zeilenumbruch — ein Trennzeichen innerhalb der Zeile waere unsicher.
     for (const auto& path : recentFiles) {
@@ -240,6 +246,12 @@ Settings Settings::fromIni(const std::string& text) {
             parts >> s.windFlagPos[0] >> s.windFlagPos[1];
         }
         else if (key == "roomStyle") s.roomStyle = toInt();
+        else if (key == "terrainWidth") s.terrainWidth = toFloat();
+        else if (key == "terrainLength") s.terrainLength = toFloat();
+        else if (key == "terrainElevation") s.terrainElevation = toFloat();
+        else if (key == "terrainSpacing") s.terrainSpacing = toFloat();
+        else if (key == "terrainWireframe") s.terrainWireframe = toBool();
+        else if (key == "terrainMaterial") s.terrainMaterial = value.substr(0, 255);
         else if (key == "recentFile") {
             if (!value.empty() &&
                 s.recentFiles.size() < Settings::kMaxRecentFiles) {
@@ -285,7 +297,16 @@ Settings Settings::fromIni(const std::string& text) {
     for (float& value : s.windFlagPos) {
         if (!(value > -100000.0f && value < 100000.0f)) value = -32.0f;
     }
-    if (s.roomStyle < 0 || s.roomStyle > 2) s.roomStyle = 0;
+    if (s.roomStyle < 0 || s.roomStyle > 3) s.roomStyle = 0;
+    if (!(s.terrainWidth > 0.0f && s.terrainWidth <= 65536.0f &&
+          s.terrainLength > 0.0f && s.terrainLength <= 65536.0f &&
+          s.terrainSpacing >= 0.01f && s.terrainSpacing <= 65536.0f) ||
+        (std::ceil(static_cast<double>(s.terrainWidth) / s.terrainSpacing) + 1.0) *
+        (std::ceil(static_cast<double>(s.terrainLength) / s.terrainSpacing) + 1.0) > 1048576.0) {
+        s.terrainWidth = s.terrainLength = 4096.0f;
+        s.terrainSpacing = 16.0f;
+    }
+    if (std::fabs(s.terrainElevation) > 65536.0f) s.terrainElevation = 0.0f;
     // Aeltere Einstellungsdateien kennen nur "repeat" — ihre Wahl gilt.
     if (!sawPlaybackMode) s.playbackMode = s.repeat ? 1 : 0;
     if (s.playbackMode < 0 || s.playbackMode > 2) s.playbackMode = 1;

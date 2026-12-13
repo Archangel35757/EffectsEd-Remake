@@ -199,7 +199,19 @@ void App::rebuildGeometry() {
             : (textured ? theme::Color{1.0f, 1.0f, 1.0f, 1.0f} : p.roomWall);
     const camera::Vec3 sun{settings_.sunDirection[0], settings_.sunDirection[1],
                           settings_.sunDirection[2]};
-    const auto style = static_cast<scene::RoomStyle>(settings_.roomStyle);
+    auto style = static_cast<scene::RoomStyle>(settings_.roomStyle);
+    if (style == scene::RoomStyle::TerrainSky && (!renderer_ || !renderer_->supportsTerrain()))
+        style = scene::RoomStyle::OpenSky;
+    if (style == scene::RoomStyle::TerrainSky && terrainMesh_.vertices.empty()) {
+        scene::TerrainSettings terrain;
+        terrain.width = settings_.terrainWidth;
+        terrain.length = settings_.terrainLength;
+        terrain.elevation = settings_.terrainElevation;
+        terrain.spacing = settings_.terrainSpacing;
+        terrainMesh_ = scene::buildTerrain(terrain);
+        ++terrainRevision_;
+        fitTerrainPending_ = true;
+    }
 
     roomMesh_ = scene::buildRoomLit(roomSize_, worldScale, packColour(wall), style,
                                     sun, settings_.sunAmbient,
@@ -207,7 +219,7 @@ void App::rebuildGeometry() {
 
     // Himmel und Sonne nur draussen. Der Radius liegt weit hinter dem Raum,
     // aber deutlich vor der fernen Ebene — sonst wird die Kuppel weggeklippt.
-    if (style == scene::RoomStyle::OpenSky) {
+    if (style == scene::RoomStyle::OpenSky || style == scene::RoomStyle::TerrainSky) {
         const float radius = 250.0f * worldScale;
         skyMesh_ = scene::buildSky(radius, sun, packColour(p.skyHorizon),
                                    packColour(p.skyZenith), packColour(p.sunGlow));
@@ -856,6 +868,14 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         if (camera_.distance() <= 0.0f) camera_.reset(settings_.worldScale);
     }
 
+    if (fitTerrainPending_ && settings_.roomStyle == 3 && renderer->supportsTerrain() &&
+        !terrainMesh_.vertices.empty()) {
+        camera_.reset(settings_.worldScale);
+        const float radius = 0.5f * std::sqrt(settings_.terrainWidth * settings_.terrainWidth +
+                                             settings_.terrainLength * settings_.terrainLength);
+        camera_.setDistance(camera_.distanceToFit(radius + std::fabs(settings_.terrainElevation)));
+        fitTerrainPending_ = false;
+    }
     renderer->resizeViewport(static_cast<int>(innerW), static_cast<int>(innerH));
 
     // Erschuetterung weiterrechnen, bevor die Matrizen gebaut werden.
@@ -1017,6 +1037,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     // Mit Gitter zeichnet das Original den Raum nur als Drahtgitter. Mit
     // "Grid over the textured room" bleibt er stehen, und das Gitter liegt
     // darueber.
+    const bool terrainActive = settings_.roomStyle == 3 && renderer->supportsTerrain();
     const bool gridOverRoom = settings_.gridOverRoom && !roomMesh_.vertices.empty();
     const bool drawGridLines = settings_.drawGrid || gridOverRoom;
     if (!overdraw && !roomMesh_.vertices.empty() && (!settings_.drawGrid || gridOverRoom)) {
@@ -1078,7 +1099,22 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         renderer->setLights(nullptr, 0);
     }
 
-    if (!overdraw && drawGridLines && !gridLines_.vertices.empty()) {
+    if (!overdraw && terrainActive && !terrainMesh_.vertices.empty()) {
+        renderer->setBlend(render::Blend::Opaque);
+        renderer->setDepthTest(true);
+        renderer->setDepthWrite(true);
+        renderer->setCulling(render::Cull::None);
+        renderer->setAlphaTest(0);
+        renderer->setLights(nullptr, 0);
+        renderer->setFill(settings_.terrainWireframe ? render::Fill::Wireframe : render::Fill::Solid);
+        const auto texture = !settings_.terrainMaterial.empty() && !settings_.terrainWireframe
+            ? textureFor(renderer, settings_.terrainMaterial, elapsed * 0.001f)
+            : render::kNoTexture;
+        renderer->drawTerrain(terrainMesh_, terrainRevision_, texture);
+        renderer->setFill(render::Fill::Solid);
+    }
+
+    if (!terrainActive && !overdraw && drawGridLines && !gridLines_.vertices.empty()) {
         // Linien haben keine Rueckseite.
         renderer->setCulling(render::Cull::None);
         renderer->setFill(render::Fill::Solid);

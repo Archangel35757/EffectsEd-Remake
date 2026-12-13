@@ -858,11 +858,15 @@ void App::drawSunDialog() {
     }
 
     ImGui::SeparatorText(tr(Str::ViewRoomStyle));
-    const Str styles[] = {Str::RoomEnclosed, Str::RoomOpenSky, Str::RoomNone};
-    for (int i = 0; i < 3; ++i) {
-        if (ImGui::RadioButton(tr(styles[i]), &settings_.roomStyle, i)) {
+    const Str styles[] = {Str::RoomEnclosed, Str::RoomOpenSky, Str::RoomTerrainSky, Str::RoomNone};
+    const int values[] = {0, 1, 3, 2};
+    for (int k = 0; k < 4; ++k) {
+        ImGui::BeginDisabled(values[k] == 3 && (!renderer_ || !renderer_->supportsTerrain()));
+        if (ImGui::RadioButton(tr(styles[k]), &settings_.roomStyle, values[k])) {
             geometryDirty_ = true;
+            fitTerrainPending_ = values[k] == 3;
         }
+        ImGui::EndDisabled();
     }
 
     ImGui::SeparatorText(tr(Str::DialogSun));
@@ -915,6 +919,56 @@ void App::drawSunDialog() {
 
     ImGui::Separator();
     if (ImGui::Button(tr(Str::MsgOk), ImVec2(120, 0))) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void App::drawTerrainDialog() {
+    if (showTerrainDialog_) {
+        showTerrainDialog_ = false;
+        terrainDraft_.width = settings_.terrainWidth;
+        terrainDraft_.length = settings_.terrainLength;
+        terrainDraft_.elevation = settings_.terrainElevation;
+        terrainDraft_.spacing = settings_.terrainSpacing;
+        terrainDraftWire_ = settings_.terrainWireframe;
+        std::snprintf(terrainDraftMaterial_, sizeof(terrainDraftMaterial_), "%s",
+                      settings_.terrainMaterial.c_str());
+        terrainInvalid_ = false;
+        ImGui::OpenPopup("###terrain");
+    }
+    if (!ImGui::BeginPopupModal(
+            (std::string(tr(Str::TerrainProperties)) + "###terrain").c_str(), nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::InputFloat(tr(Str::TerrainWidth), &terrainDraft_.width);
+    ImGui::InputFloat(tr(Str::TerrainLength), &terrainDraft_.length);
+    ImGui::InputFloat(tr(Str::TerrainElevation), &terrainDraft_.elevation);
+    ImGui::InputFloat(tr(Str::TerrainSpacing), &terrainDraft_.spacing);
+    ImGui::InputText(tr(Str::TerrainMaterial), terrainDraftMaterial_, sizeof(terrainDraftMaterial_));
+    ImGui::Checkbox(tr(Str::TerrainWire), &terrainDraftWire_);
+    if (!renderer_ || !renderer_->supportsTerrain())
+        ImGui::TextUnformatted(tr(Str::TerrainGLOnly));
+    if (terrainInvalid_) ImGui::TextUnformatted(tr(Str::TerrainInvalid));
+    if (ImGui::Button(tr(Str::MsgOk))) {
+        const bool bounds = terrainDraft_.width <= 65536.0f &&
+            terrainDraft_.length <= 65536.0f && terrainDraft_.spacing >= 0.01f &&
+            terrainDraft_.spacing <= 65536.0f && std::fabs(terrainDraft_.elevation) <= 65536.0f;
+        auto mesh = bounds ? scene::buildTerrain(terrainDraft_) : scene::TerrainMesh{};
+        terrainInvalid_ = mesh.vertices.empty();
+        if (!terrainInvalid_) {
+            settings_.terrainWidth = terrainDraft_.width;
+            settings_.terrainLength = terrainDraft_.length;
+            settings_.terrainElevation = terrainDraft_.elevation;
+            settings_.terrainSpacing = terrainDraft_.spacing;
+            settings_.terrainWireframe = terrainDraftWire_;
+            settings_.terrainMaterial = terrainDraftMaterial_;
+            terrainMesh_ = std::move(mesh);
+            ++terrainRevision_;
+            geometryDirty_ = true;
+            fitTerrainPending_ = settings_.roomStyle == 3;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(tr(Str::MsgCancel))) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -1030,6 +1084,7 @@ void App::drawDialogs() {
     drawDriverInfoDialog();
     drawChangelogWindow();
     drawSunDialog();
+    drawTerrainDialog();
     drawSpriteSheetDialog();
     drawWindDialog();
     drawPickerDialog();

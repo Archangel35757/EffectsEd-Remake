@@ -129,6 +129,7 @@ enum class RoomStyle {
     Enclosed,  // Boden, vier Wände, Decke
     OpenSky,   // nur Boden, darüber Himmel
     None,      // gar nichts
+    TerrainSky, // native tessellated surface, separate from room mesh
 };
 
 // Der Himmel: eine große Kuppel mit eingebackenem Verlauf.

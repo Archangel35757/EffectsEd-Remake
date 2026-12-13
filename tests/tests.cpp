@@ -1796,6 +1796,25 @@ void testLayout() {
     check(back.languageCode == "ja", "Sprache gespeichert");
     check(back.rendererCode == "gl3", "Grafikschnittstelle gespeichert");
     check(back.externalGLSL, "external GLSL setting round trip");
+    {
+        efx::layout::Settings terrain;
+        terrain.roomStyle = 3;
+        terrain.terrainWidth = 2048.0f;
+        terrain.terrainLength = 8192.0f;
+        terrain.terrainSpacing = 32.0f;
+        terrain.terrainElevation = -12.0f;
+        terrain.terrainWireframe = true;
+        terrain.terrainMaterial = "textures/ocean/test";
+        const auto saved = efx::layout::Settings::fromIni(terrain.toIni());
+        check(saved.roomStyle == 3 && saved.terrainWidth == 2048.0f &&
+              saved.terrainLength == 8192.0f && saved.terrainSpacing == 32.0f &&
+              saved.terrainElevation == -12.0f && saved.terrainWireframe &&
+              saved.terrainMaterial == terrain.terrainMaterial, "terrain settings round trip");
+        check(efx::layout::Settings::fromIni("roomStyle=2\n").roomStyle == 2,
+              "legacy Nothing environment remains value 2");
+        const auto invalid = efx::layout::Settings::fromIni("terrainSpacing=0\n");
+        check(invalid.terrainSpacing == 16.0f, "invalid terrain settings reset");
+    }
     check(!efx::layout::Settings::fromIni("renderer=gl3\n").externalGLSL,
           "external GLSL defaults to off in older settings");
     check(!efx::layout::Settings::fromIni("externalGLSL=0\n").externalGLSL,

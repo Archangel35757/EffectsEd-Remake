@@ -361,6 +361,7 @@ private:
     void drawColourDialogs();
     void drawWindDialog();
     void drawSunDialog();
+    void drawTerrainDialog();
     void drawDriverInfoDialog();
     // Effects > Import Sprite Sheet... (gui/app_sprites.cpp).
     void drawSpriteSheetDialog();
@@ -650,6 +651,7 @@ private:
     bool showWallColourDialog_ = false;
     bool showWindDialog_ = false;
     bool showSunDialog_ = false;
+    bool showTerrainDialog_ = false;
     bool showSpriteDialog_ = false;
     // Linienpaare des Drahtgitters (drawParticleGroups), wiederverwendet.
     std::vector<scene::Vertex> wireScratch_;
@@ -899,6 +901,13 @@ private:
     float lastWorldScale_ = 0.0f;
     bool geometryDirty_ = true;
     scene::Mesh roomMesh_;
+    scene::TerrainMesh terrainMesh_;
+    scene::TerrainSettings terrainDraft_;
+    uint64_t terrainRevision_ = 0;
+    bool terrainDraftWire_ = false;
+    bool terrainInvalid_ = false;
+    bool fitTerrainPending_ = false;
+    char terrainDraftMaterial_[256] = {};
     scene::LineSet gridLines_;
     scene::LineSet axisLines_;
     scene::LineSet windLines_;

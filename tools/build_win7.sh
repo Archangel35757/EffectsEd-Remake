@@ -35,6 +35,8 @@ command -v "$CXX" >/dev/null || { echo "MinGW-Kreuzuebersetzer fehlt"; exit 1; }
 
 FLAGS="-std=c++20 -O2 -DNDEBUG -D_WIN32_WINNT=0x0601 -DWINVER=0x0601"
 FLAGS="$FLAGS -DNTDDI_VERSION=0x06010000 -municode"
+# Match the CMake build: enable ImGui self-test hooks in all translation units.
+FLAGS="$FLAGS -DIMGUI_USER_CONFIG=\"imgui_config.h\""
 INC="-I$ROOT/include -isystem $ROOT/third_party -I$ROOT/gui"
 INC="$INC -I$IMGUI -I$IMGUI/backends"
 
@@ -79,7 +81,7 @@ mkdir -p "$OUT"
 $CXX -O2 -municode -mwindows -o "$OUT/efxed.exe" "$WORK"/*.o \
     -static -static-libgcc -static-libstdc++ \
     -ldxgi -lopengl32 -lcomdlg32 -lwinmm -lgdi32 -luser32 -ladvapi32 \
-    -lole32 -lshell32 -luuid -limm32 -ldwmapi
+    -lole32 -lshell32 -luuid -limm32 -ldwmapi -lwinhttp
 
 $CXX $FLAGS $INC -c "$ROOT/tools/efxtool.cpp" -o "$WORK/efxtool.o"
 $CXX -O2 -o "$OUT/efxtool.exe" "$WORK/efxtool.o" "$WORK"/core_*.o \

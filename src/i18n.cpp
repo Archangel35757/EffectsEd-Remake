@@ -181,7 +181,12 @@ const Entry kTable[] = {
     {"Length (Y)", "Länge (Y)", "长度 (Y)", "長さ (Y)"},  // TerrainLength
     {"Elevation (Z)", "Höhe (Z)", "高度 (Z)", "高さ (Z)"},  // TerrainElevation
     {"Tessellation spacing", "Rasterabstand", "细分间距", "分割間隔"},  // TerrainSpacing
-    {"Preview shader/image", "Vorschau-Shader/Bild", "预览着色器/图像", "プレビューシェーダー/画像"},  // TerrainMaterial
+    {"Preview shader/texture", "Vorschau-Shader/Textur", "预览着色器/纹理", "プレビューシェーダー/テクスチャ"},  // TerrainMaterial
+    {"Surface color", "Oberflächenfarbe", "表面颜色", "表面色"},  // TerrainColour
+    {"Automatic surface color", "Automatische Oberflächenfarbe", "自动表面颜色", "自動表面色"},  // TerrainAutoColour
+    {"Browse...", "Durchsuchen...", "浏览...", "参照..."},  // TerrainBrowse
+    {"Clear material", "Material entfernen", "清除材质", "マテリアルを解除"},  // TerrainClearMaterial
+    {"Choose terrain shader/texture", "Gelände-Shader/Textur auswählen", "选择地形着色器/纹理", "地形シェーダー/テクスチャを選択"},  // TerrainChooseMaterial
     {"Terrain wireframe", "Gelände-Drahtgitter", "地形线框", "地形ワイヤーフレーム"},  // TerrainWire
     {"Fit terrain", "Gelände einpassen", "适应地形", "地形に合わせる"},  // TerrainFit
     {"Invalid or oversized terrain.", "Ungültiges oder zu großes Gelände.", "地形无效或过大。", "無効または過大な地形。"},  // TerrainInvalid

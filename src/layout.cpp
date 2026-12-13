@@ -138,6 +138,9 @@ std::string Settings::toIni() const {
     out << "terrainSpacing=" << terrainSpacing << "\n";
     out << "terrainWireframe=" << (terrainWireframe ? 1 : 0) << "\n";
     out << "terrainMaterial=" << terrainMaterial << "\n";
+    out << "terrainColourOverride=" << (terrainColourOverride ? 1 : 0) << "\n";
+    out << "terrainColour=" << terrainColour[0] << " " << terrainColour[1] << " "
+        << terrainColour[2] << "\n";
     // Ein Eintrag je Zeile. Pfade koennen alles enthalten ausser einem
     // Zeilenumbruch — ein Trennzeichen innerhalb der Zeile waere unsicher.
     for (const auto& path : recentFiles) {
@@ -252,6 +255,16 @@ Settings Settings::fromIni(const std::string& text) {
         else if (key == "terrainSpacing") s.terrainSpacing = toFloat();
         else if (key == "terrainWireframe") s.terrainWireframe = toBool();
         else if (key == "terrainMaterial") s.terrainMaterial = value.substr(0, 255);
+        else if (key == "terrainColourOverride") s.terrainColourOverride = toBool();
+        else if (key == "terrainColour") {
+            std::istringstream parts(value);
+            float rgb[3];
+            if (parts >> rgb[0] >> rgb[1] >> rgb[2]) {
+                for (int k = 0; k < 3; ++k)
+                    s.terrainColour[k] = std::isfinite(rgb[k]) ? std::clamp(rgb[k], 0.0f, 1.0f)
+                                                               : 150.0f / 255.0f;
+            }
+        }
         else if (key == "recentFile") {
             if (!value.empty() &&
                 s.recentFiles.size() < Settings::kMaxRecentFiles) {

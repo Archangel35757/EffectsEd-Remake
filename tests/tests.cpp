@@ -1805,11 +1805,23 @@ void testLayout() {
         terrain.terrainElevation = -12.0f;
         terrain.terrainWireframe = true;
         terrain.terrainMaterial = "textures/ocean/test";
+        terrain.terrainColourOverride = true;
+        terrain.terrainColour[0] = 0.25f;
+        terrain.terrainColour[1] = 0.5f;
+        terrain.terrainColour[2] = 0.75f;
         const auto saved = efx::layout::Settings::fromIni(terrain.toIni());
         check(saved.roomStyle == 3 && saved.terrainWidth == 2048.0f &&
               saved.terrainLength == 8192.0f && saved.terrainSpacing == 32.0f &&
               saved.terrainElevation == -12.0f && saved.terrainWireframe &&
               saved.terrainMaterial == terrain.terrainMaterial, "terrain settings round trip");
+        check(saved.terrainColourOverride && saved.terrainColour[0] == 0.25f &&
+              saved.terrainColour[1] == 0.5f && saved.terrainColour[2] == 0.75f,
+              "terrain custom colour round trip");
+        check(!efx::layout::Settings::fromIni("terrainMaterial=textures/ocean/test\n").terrainColourOverride,
+              "legacy terrain settings use automatic surface colour");
+        const auto colour = efx::layout::Settings::fromIni("terrainColour=-1 0.5 3\n");
+        check(colour.terrainColour[0] == 0.0f && colour.terrainColour[1] == 0.5f &&
+              colour.terrainColour[2] == 1.0f, "terrain colour clamps invalid range");
         check(efx::layout::Settings::fromIni("roomStyle=2\n").roomStyle == 2,
               "legacy Nothing environment remains value 2");
         const auto invalid = efx::layout::Settings::fromIni("terrainSpacing=0\n");

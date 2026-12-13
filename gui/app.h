@@ -908,6 +908,10 @@ private:
     bool terrainInvalid_ = false;
     bool fitTerrainPending_ = false;
     char terrainDraftMaterial_[256] = {};
+    bool terrainDraftColourOverride_ = false;
+    float terrainDraftColour_[3] = {};
+    std::vector<std::string> terrainPickerResult_;
+    std::vector<std::string> terrainPickerEntries_;
     scene::LineSet gridLines_;
     scene::LineSet axisLines_;
     scene::LineSet windLines_;

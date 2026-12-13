@@ -681,8 +681,9 @@ void App::drawPickerDialog() {
         pickerPreview_ = false;
     }
 
-    const Str title = pickerKind_ == PickerKind::Shaders ? Str::DialogChooseShaders
-                                                         : Str::FieldAddEntry;
+    const bool terrainPicker = pickerTarget_ == &terrainPickerResult_;
+    const Str title = terrainPicker ? Str::TerrainChooseMaterial :
+        (pickerKind_ == PickerKind::Shaders ? Str::DialogChooseShaders : Str::FieldAddEntry);
     const float em = ImGui::GetFontSize();
     ImGui::SetNextWindowSize(ImVec2(em * 40.0f, em * 30.0f), ImGuiCond_Appearing);
     ImGui::SetNextWindowSizeConstraints(ImVec2(em * 26.0f, em * 18.0f), ImVec2(FLT_MAX, FLT_MAX));
@@ -697,7 +698,8 @@ void App::drawPickerDialog() {
     }
 
     const std::vector<std::string>& entries =
-        pickerKind_ == PickerKind::Models    ? assets_.models
+        terrainPicker ? terrainPickerEntries_
+        : pickerKind_ == PickerKind::Models    ? assets_.models
         : pickerKind_ == PickerKind::Sounds  ? assets_.sounds
         : pickerKind_ == PickerKind::Effects ? assets_.effects
                                              : assets_.shaders;
@@ -723,7 +725,11 @@ void App::drawPickerDialog() {
         if (shown.size() >= 5000) break;
     }
 
-    const auto take = [this](const std::string& name) {
+    const auto take = [this, terrainPicker](const std::string& name) {
+        if (terrainPicker) {
+            terrainPickerResult_.assign(1, name);
+            return;
+        }
         // Doppelte vermeiden: zweimal derselbe Shader verdoppelt nur die
         // Wahrscheinlichkeit, mit der die Engine ihn waehlt.
         if (std::find(pickerTarget_->begin(), pickerTarget_->end(), name) == pickerTarget_->end()) {
@@ -745,12 +751,12 @@ void App::drawPickerDialog() {
             if (ImGui::Selectable(shown[static_cast<size_t>(i)]->c_str(), chosen,
                                   ImGuiSelectableFlags_AllowDoubleClick)) {
                 const ImGuiIO& io = ImGui::GetIO();
-                if (io.KeyShift && pickerAnchor_ >= 0) {
+                if (!terrainPicker && io.KeyShift && pickerAnchor_ >= 0) {
                     pickerChosen_.clear();
                     for (int k = std::min(pickerAnchor_, i); k <= std::max(pickerAnchor_, i); ++k) {
                         pickerChosen_.insert(k);
                     }
-                } else if (io.KeyCtrl) {
+                } else if (!terrainPicker && io.KeyCtrl) {
                     if (chosen) pickerChosen_.erase(i); else pickerChosen_.insert(i);
                     pickerAnchor_ = i;
                 } else {
@@ -833,7 +839,7 @@ void App::drawPickerDialog() {
     ImGui::TextDisabled(tr(Str::ChooseCount), static_cast<int>(shown.size()),
                         static_cast<int>(entries.size()));
 
-    if (added) {
+    if (added && !terrainPicker) {
         doc().dirty = true;
         refreshDiagnostics();
         fieldEditOpen_ = true;
@@ -930,6 +936,8 @@ void App::drawTerrainDialog() {
         terrainDraft_.elevation = settings_.terrainElevation;
         terrainDraft_.spacing = settings_.terrainSpacing;
         terrainDraftWire_ = settings_.terrainWireframe;
+        terrainDraftColourOverride_ = settings_.terrainColourOverride;
+        for (int k = 0; k < 3; ++k) terrainDraftColour_[k] = settings_.terrainColour[k];
         std::snprintf(terrainDraftMaterial_, sizeof(terrainDraftMaterial_), "%s",
                       settings_.terrainMaterial.c_str());
         terrainInvalid_ = false;
@@ -943,6 +951,40 @@ void App::drawTerrainDialog() {
     ImGui::InputFloat(tr(Str::TerrainElevation), &terrainDraft_.elevation);
     ImGui::InputFloat(tr(Str::TerrainSpacing), &terrainDraft_.spacing);
     ImGui::InputText(tr(Str::TerrainMaterial), terrainDraftMaterial_, sizeof(terrainDraftMaterial_));
+    if (ImGui::Button(tr(Str::TerrainBrowse))) {
+        terrainPickerResult_.clear();
+        terrainPickerEntries_ = assets_.shaders;
+        terrainPickerEntries_.insert(terrainPickerEntries_.end(), assets_.textures.begin(), assets_.textures.end());
+        std::sort(terrainPickerEntries_.begin(), terrainPickerEntries_.end());
+        terrainPickerEntries_.erase(std::unique(terrainPickerEntries_.begin(), terrainPickerEntries_.end()),
+                                    terrainPickerEntries_.end());
+        pickerFilter_[0] = '\0';
+        pickerTarget_ = &terrainPickerResult_;
+        pickerKind_ = PickerKind::Shaders;
+        showPicker_ = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(tr(Str::TerrainClearMaterial))) terrainDraftMaterial_[0] = '\0';
+    // Nested picker opens and draws at the parent modal's popup level.
+    if (pickerTarget_ == &terrainPickerResult_) {
+        drawPickerDialog();
+        if (!terrainPickerResult_.empty()) {
+            std::snprintf(terrainDraftMaterial_, sizeof(terrainDraftMaterial_), "%s",
+                          terrainPickerResult_.front().c_str());
+            terrainPickerResult_.clear();
+        }
+    }
+    bool automatic = !terrainDraftColourOverride_;
+    if (ImGui::Checkbox(tr(Str::TerrainAutoColour), &automatic))
+        terrainDraftColourOverride_ = !automatic;
+    if (automatic) {
+        const float v = terrainDraftMaterial_[0] ? 1.0f : 150.0f / 255.0f;
+        for (float& channel : terrainDraftColour_) channel = v;
+    }
+    ImGui::BeginDisabled(automatic);
+    ImGui::ColorEdit3(tr(Str::TerrainColour), terrainDraftColour_,
+                      ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_Uint8);
+    ImGui::EndDisabled();
     ImGui::Checkbox(tr(Str::TerrainWire), &terrainDraftWire_);
     if (!renderer_ || !renderer_->supportsTerrain())
         ImGui::TextUnformatted(tr(Str::TerrainGLOnly));
@@ -951,7 +993,13 @@ void App::drawTerrainDialog() {
         const bool bounds = terrainDraft_.width <= 65536.0f &&
             terrainDraft_.length <= 65536.0f && terrainDraft_.spacing >= 0.01f &&
             terrainDraft_.spacing <= 65536.0f && std::fabs(terrainDraft_.elevation) <= 65536.0f;
-        terrainDraft_.colour = terrainDraftMaterial_[0] ? 0xFFFFFFFFu : scene::rgba(150, 150, 150);
+        const auto channel = [](float v) {
+            return static_cast<int>(std::clamp(std::isfinite(v) ? v : 0.0f, 0.0f, 1.0f) * 255.0f + 0.5f);
+        };
+        terrainDraft_.colour = terrainDraftColourOverride_
+            ? scene::rgba(channel(terrainDraftColour_[0]), channel(terrainDraftColour_[1]),
+                          channel(terrainDraftColour_[2]))
+            : (terrainDraftMaterial_[0] ? 0xFFFFFFFFu : scene::rgba(150, 150, 150));
         auto mesh = bounds ? scene::buildTerrain(terrainDraft_) : scene::TerrainMesh{};
         terrainInvalid_ = mesh.vertices.empty();
         if (!terrainInvalid_) {
@@ -961,6 +1009,9 @@ void App::drawTerrainDialog() {
             settings_.terrainSpacing = terrainDraft_.spacing;
             settings_.terrainWireframe = terrainDraftWire_;
             settings_.terrainMaterial = terrainDraftMaterial_;
+            settings_.terrainColourOverride = terrainDraftColourOverride_;
+            for (int k = 0; k < 3; ++k)
+                settings_.terrainColour[k] = channel(terrainDraftColour_[k]) / 255.0f;
             terrainMesh_ = std::move(mesh);
             ++terrainRevision_;
             geometryDirty_ = true;
@@ -1088,7 +1139,7 @@ void App::drawDialogs() {
     drawTerrainDialog();
     drawSpriteSheetDialog();
     drawWindDialog();
-    drawPickerDialog();
+    if (pickerTarget_ != &terrainPickerResult_) drawPickerDialog();
     drawGamePathDialog();
     drawPlaybackDialog();
     drawNewSegmentDialog();

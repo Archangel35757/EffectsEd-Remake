@@ -208,7 +208,10 @@ void App::rebuildGeometry() {
         terrain.length = settings_.terrainLength;
         terrain.elevation = settings_.terrainElevation;
         terrain.spacing = settings_.terrainSpacing;
-        terrain.colour = settings_.terrainMaterial.empty() ? scene::rgba(150, 150, 150) : 0xFFFFFFFFu;
+        terrain.colour = settings_.terrainColourOverride
+            ? packColour({settings_.terrainColour[0], settings_.terrainColour[1],
+                          settings_.terrainColour[2], 1.0f})
+            : (settings_.terrainMaterial.empty() ? scene::rgba(150, 150, 150) : 0xFFFFFFFFu);
         terrainMesh_ = scene::buildTerrain(terrain);
         ++terrainRevision_;
     }

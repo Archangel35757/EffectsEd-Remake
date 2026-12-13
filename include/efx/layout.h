@@ -227,6 +227,8 @@ struct Settings {
     float terrainSpacing = 8.0f;
     bool terrainWireframe = false;
     std::string terrainMaterial;
+    bool terrainColourOverride = false;
+    float terrainColour[3] = {150.0f / 255.0f, 150.0f / 255.0f, 150.0f / 255.0f};
 
     // Zuletzt geöffnete Dateien, neueste zuerst.
     std::vector<std::string> recentFiles;

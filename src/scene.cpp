@@ -169,14 +169,21 @@ void appendWireEdges(const scene::Mesh& mesh, std::vector<scene::Vertex>& out) {
     }
 }
 
+int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous) {
+    if (!(scale > 0) || !std::isfinite(scale) ||
+        !(pixelsPerUnit > 0) || !std::isfinite(pixelsPerUnit)) return 0;
+    int level = previous < -3 ? -3 : (previous > 7 ? 7 : previous);
+    while (level < 7 && std::ldexp(scale, level) * pixelsPerUnit < 8.0f) ++level;
+    while (level > -3 && std::ldexp(scale, level) * pixelsPerUnit > 20.0f) --level;
+    return level;
+}
+
 LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
-                  uint32_t majorColour, bool walls) {
-    // Drahtgitter wie im Original: 20 Einheiten je Feld, auf jeder Flaeche
-    // des Raums (oder auf der grossen Bodenflaeche, wenn `walls` aus ist).
-    // Jede fuenfte Linie kraeftiger — 100 Einheiten, gut zum Abschaetzen.
+                  uint32_t majorColour, bool walls, int level) {
     LineSet lines;
-    (void)worldScale;
-    const float cell = size.gridCell > 0.0f ? size.gridCell : 20.0f;
+    if (!(worldScale > 0) || !std::isfinite(worldScale)) return lines;
+    level = level < -3 ? -3 : (level > 7 ? 7 : level);
+    const float cell = std::ldexp(worldScale, level);
     const float hx = walls ? size.halfX : size.groundHalfX;
     const float hy = walls ? size.halfY : size.groundHalfY;
     // Ein Hauch ueber den Flaechen, sonst streiten Linie und Flaeche um
@@ -186,31 +193,27 @@ LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
     const float z1 = size.ceilingZ - lift;
 
     const auto lineColour = [&](float coordinate) {
-        const float steps = coordinate / cell;
-        const int index = static_cast<int>(std::lround(steps));
-        return (index % 5) == 0 ? majorColour : colour;
+        return coordinate == 0.0f ? majorColour : colour;
     };
-    // Rasterpositionen von -h bis +h, durch den Ursprung.
-    const auto positions = [&](float half) {
+    const auto positions = [&](float lo, float hi) {
         std::vector<float> out;
-        const int n = static_cast<int>(std::floor(half / cell + 1e-3f));
-        for (int i = -n; i <= n; ++i) out.push_back(static_cast<float>(i) * cell);
-        if (out.empty() || out.front() > -half + 1e-3f) out.insert(out.begin(), -half);
-        if (out.back() < half - 1e-3f) out.push_back(half);
+        if (!std::isfinite(lo) || !std::isfinite(hi) || lo > hi ||
+            std::fabs(lo / cell) > 1000000.0f || std::fabs(hi / cell) > 1000000.0f)
+            return out;
+        const int first = static_cast<int>(std::ceil(lo / cell));
+        const int last = static_cast<int>(std::floor(hi / cell));
+        for (int i = first; i <= last; ++i) out.push_back(static_cast<float>(i) * cell);
         return out;
     };
-    const std::vector<float> xs = positions(hx);
-    const std::vector<float> ys = positions(hy);
+    const auto xs = positions(-hx, hx);
+    const auto ys = positions(-hy, hy);
 
     // Boden
     for (float x : xs) addLine(lines, {x, -hy, z0}, {x, hy, z0}, lineColour(x));
     for (float y : ys) addLine(lines, {-hx, y, z0}, {hx, y, z0}, lineColour(y));
     if (!walls) return lines;
 
-    // Hoehenlinien von Boden bis Decke
-    std::vector<float> zs;
-    for (float z = size.floorZ; z <= size.ceilingZ + 1e-3f; z += cell) zs.push_back(z);
-    if (zs.back() < size.ceilingZ - 1e-3f) zs.push_back(size.ceilingZ);
+    const auto zs = positions(size.floorZ, size.ceilingZ);
 
     // Decke
     for (float x : xs) addLine(lines, {x, -hy, z1}, {x, hy, z1}, lineColour(x));
@@ -218,12 +221,12 @@ LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
     // Wand vorn und hinten (y = -hy, +hy)
     for (const float wy : {-hy + lift, hy - lift}) {
         for (float x : xs) addLine(lines, {x, wy, size.floorZ}, {x, wy, size.ceilingZ}, lineColour(x));
-        for (float z : zs) addLine(lines, {-hx, wy, z}, {hx, wy, z}, lineColour(z - size.floorZ));
+        for (float z : zs) addLine(lines, {-hx, wy, z}, {hx, wy, z}, lineColour(z));
     }
     // Waende links und rechts (x = -hx, +hx)
     for (const float wx : {-hx + lift, hx - lift}) {
         for (float y : ys) addLine(lines, {wx, y, size.floorZ}, {wx, y, size.ceilingZ}, lineColour(y));
-        for (float z : zs) addLine(lines, {wx, -hy, z}, {wx, hy, z}, lineColour(z - size.floorZ));
+        for (float z : zs) addLine(lines, {wx, -hy, z}, {wx, hy, z}, lineColour(z));
     }
     return lines;
 }

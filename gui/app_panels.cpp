@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cmath>
 #include <filesystem>
 #include "app_shared.h"
 #include "testmarke.h"
@@ -1284,6 +1285,15 @@ void App::drawStatusBar() {
                   tr(Str::StatusActive), lastAlive_, tr(Str::StatusDrawn), lastDrawn_,
                   tr(Str::StatusScheduled), lastScheduled_, tr(Str::StatusMarks), lastMarks_,
                   static_cast<double>(ImGui::GetIO().Framerate));
+    if (!startTabActive_ && settings_.drawGrid && settings_.roomStyle != 2 &&
+        !settings_.effectOverdraw) {
+        char gridStatus[96];
+        std::snprintf(gridStatus, sizeof(gridStatus), tr(Str::StatusGridSpacing),
+                      std::ldexp(static_cast<double>(settings_.worldScale), gridLevel_),
+                      std::ldexp(1.0, gridLevel_));
+        const std::string combined = std::string(gridStatus) + "   " + counters;
+        std::snprintf(counters, sizeof(counters), "%s", combined.c_str());
+    }
     const float countersWidth = ImGui::CalcTextSize(counters).x;
     const float countersX = ImGui::GetWindowContentRegionMax().x - countersWidth;
     // Meldungen (Bildschirmfoto, Archiv geoeffnet ...) links von den

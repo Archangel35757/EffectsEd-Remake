@@ -234,17 +234,7 @@ void App::rebuildGeometry() {
         skyMesh_ = scene::Mesh{};
         sunMesh_ = scene::Mesh{};
     }
-    // Im Drahtgittermodus ersetzt das Gitter die Flaechen, in der Wandfarbe
-    // (Original: "In wireframe mode, the grid lines will be drawn using this
-    // color"). Mit Raum auf allen sechs Flaechen, ohne Raum auf der Ebene.
-    {
-        const theme::Color gridColour =
-            wallColourOverridden_ ? theme::Color{wallColour_[0], wallColour_[1], wallColour_[2], 1.0f}
-                                  : p.roomWall;
-        gridLines_ = scene::buildGrid(roomSize_, worldScale, packColour(gridColour),
-                                      packColour(gridColour, 1.4f),
-                                      style == scene::RoomStyle::Enclosed);
-    }
+    gridDirty_ = true;
     // Sechzehn Einheiten, wie im Original.
     axisLines_ = scene::buildAxes(16.0f, packColour(p.axisX), packColour(p.axisY),
                                   packColour(p.axisZ));
@@ -1049,6 +1039,27 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     const bool terrainActive = settings_.roomStyle == 3 && renderer->supportsTerrain();
     const bool drawGridLines = settings_.drawGrid && settings_.roomStyle != 2;
     const bool gridOverRoom = drawGridLines && settings_.drawRoom;
+    if (drawGridLines && !overdraw) {
+        const float pixelsPerUnit = innerH * std::fabs(proj[5]) /
+                                    (2.0f * std::max(0.01f, camera_.distance()));
+        const int level = scene::adaptiveGridLevel(settings_.worldScale, pixelsPerUnit, gridLevel_);
+        if (gridDirty_ || level != gridLevel_) {
+            gridLevel_ = level;
+            scene::RoomSize gridSize = roomSize_;
+            if (terrainActive) {
+                gridSize.groundHalfX = settings_.terrainWidth * 0.5f;
+                gridSize.groundHalfY = settings_.terrainLength * 0.5f;
+                gridSize.floorZ = settings_.terrainElevation;
+            }
+            const theme::Color gridColour = wallColourOverridden_
+                ? theme::Color{wallColour_[0], wallColour_[1], wallColour_[2], 1.0f}
+                : palette.roomWall;
+            gridLines_ = scene::buildGrid(gridSize, settings_.worldScale,
+                packColour(gridColour), packColour(gridColour, 1.4f),
+                settings_.roomStyle == 0, gridLevel_);
+            gridDirty_ = false;
+        }
+    }
     if (!overdraw && settings_.drawRoom && !roomMesh_.vertices.empty()) {
         renderer->setBlend(render::Blend::Opaque);
 
@@ -1108,7 +1119,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         renderer->setLights(nullptr, 0);
     }
 
-    if (!overdraw && terrainActive && !terrainMesh_.vertices.empty()) {
+    if (!overdraw && terrainActive && settings_.drawRoom && !terrainMesh_.vertices.empty()) {
         renderer->setBlend(render::Blend::Opaque);
         renderer->setDepthTest(true);
         renderer->setDepthWrite(true);
@@ -1119,11 +1130,13 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         const auto texture = !settings_.terrainMaterial.empty() && !settings_.terrainWireframe
             ? textureFor(renderer, settings_.terrainMaterial, elapsed * 0.001f)
             : render::kNoTexture;
+        if (gridOverRoom) renderer->setDepthOffset(render::DepthOffset::AwayFromViewer);
         renderer->drawTerrain(terrainMesh_, terrainRevision_, texture);
+        renderer->setDepthOffset(render::DepthOffset::None);
         renderer->setFill(render::Fill::Solid);
     }
 
-    if (!terrainActive && !overdraw && drawGridLines && !gridLines_.vertices.empty()) {
+    if (!overdraw && drawGridLines && !gridLines_.vertices.empty()) {
         // Linien haben keine Rueckseite.
         renderer->setCulling(render::Cull::None);
         renderer->setFill(render::Fill::Solid);

@@ -713,6 +713,7 @@ enum class Str {
     UpdErrReplace,
     ViewToolbars,
     ViewDiagnostics,
+    StatusGridSpacing,
     Count,
 };
 

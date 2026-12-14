@@ -1782,7 +1782,7 @@ void testLayout() {
     s.split.propertiesFraction = 0.33f;
     s.split.listFraction = 0.2f;
     s.window = {120, 60, 1600, 900, true, true};
-    s.worldScale = 32.0f;
+    s.worldScale = 16.0f;
     s.repeatRate = 0.45f;
     s.drawGrid = false;
     s.orientation = 2;
@@ -1853,7 +1853,7 @@ void testLayout() {
           "Teiler oben/unten gespeichert");
     check(back.window.width == 1600 && back.window.maximized,
           "Fensterlage gespeichert");
-    check(back.worldScale == 32.0f && !back.drawGrid, "Schalter gespeichert");
+    check(back.worldScale == 16.0f && !back.drawGrid, "Schalter gespeichert");
     check(efx::layout::Settings{}.legacyDrawOrder,
           "Zeichenreihenfolge: Voreinstellung wie das alte EffectsEd");
     {
@@ -1972,7 +1972,7 @@ void testLayout() {
     check(hidpi.propertiesFraction >= 360.0f / 1280.0f,
           "Untergrenze skaliert mit der Bildschirmaufloesung");
 
-    check(efx::layout::worldScaleCount() >= 3, "Weltmasstaebe vorhanden");
+    check(efx::layout::worldScaleCount() == 3, "Weltmasstaebe vorhanden");
 
     // Die Reihenfolge ist die des Originals — dort steht "10 units/foot
     // (WARS)" an erster Stelle. Der Test prueft jetzt, dass alle sechs da
@@ -3586,35 +3586,29 @@ void testScene() {
         check(p.skyZenith.b >= p.skyZenith.r, t.id + ": der Zenit zieht ins Blaue");
     }
 
-    // Das Gitter: 20 Einheiten je Feld (gemessen; Ravens Anleitung sagt
-    // "one foot", das Original zeichnet 20 Einheiten). Ohne Waende auf der
-    // grossen Bodenflaeche x -400..400, y -600..600.
-    LineSet grid = buildGrid(size, worldScale, rgba(80, 80, 90), rgba(120, 120, 130));
-    const size_t expectedLines = static_cast<size_t>(800 / 20 + 1) +
-                                 static_cast<size_t>(1200 / 20 + 1);
-    check(grid.vertices.size() == expectedLines * 2,
-          "eine Linie je 20 Einheiten in beiden Richtungen");
-
-    // Abstand zweier benachbarter Linien nachmessen.
-    const float lineX0 = grid.vertices[0].pos[0];
-    const float lineX1 = grid.vertices[2].pos[0];
-    check(std::fabs((lineX1 - lineX0) - 20.0f) < 0.01f,
-          "Gitterabstand ist 20 Einheiten wie im Original");
-    std::printf("  Gitterabstand %.1f Einheiten bei %.0f Einheiten/Fuss\n",
-                static_cast<double>(lineX1 - lineX0), static_cast<double>(worldScale));
-
-    // Unabhaengig vom Weltmassstab, wie der Raum.
-    LineSet grid64 = buildGrid(size, 64.0f, rgba(80, 80, 90), rgba(120, 120, 130));
-    check(std::fabs((grid64.vertices[2].pos[0] - grid64.vertices[0].pos[0]) - 20.0f) < 0.01f,
-          "und haengt nicht vom Weltmassstab ab");
-
-    // Jede zehnte Linie kraeftiger.
-    std::set<uint32_t> gridShades;
-    for (const auto& v : grid.vertices) gridShades.insert(v.colour);
-    check(gridShades.size() == 2, "Haupt- und Nebenlinien unterscheidbar");
-
-    // Das Gitter darf nicht in der Bodenflaeche liegen, sonst flackert es.
-    check(grid.vertices[0].pos[2] > size.floorZ, "Gitter liegt ueber dem Boden");
+    const auto minor = rgba(80,80,90), major = rgba(120,120,130);
+    for (float scale : {8.0f,10.0f,16.0f}) {
+        for (int level : {-3,0,2,7}) {
+            LineSet grid = buildGrid(size,scale,minor,major,false,level);
+            const float step = std::ldexp(scale,level);
+            bool aligned = !grid.vertices.empty(), cardinalOnly = true;
+            for (size_t i=0; i+1<grid.vertices.size(); i+=2) {
+                const auto& v=grid.vertices[i];
+                const auto& w=grid.vertices[i+1];
+                const float coord = v.pos[0]==w.pos[0]?v.pos[0]:v.pos[1];
+                aligned &= std::fabs(coord/step-std::round(coord/step))<0.001f;
+                cardinalOnly &= v.colour==(coord==0?major:minor) && w.colour==v.colour;
+            }
+            check(aligned && cardinalOnly,"adaptive grid alignment and cardinal colour");
+        }
+    }
+    check(adaptiveGridLevel(10,1,0)==0,"grid base at ten pixels");
+    check(adaptiveGridLevel(10,0.3f,0)==2,"grid coarsens with zoom");
+    check(adaptiveGridLevel(10,4,0)==-1,"grid refines with zoom");
+    check(adaptiveGridLevel(10,0.9f,0)==0 && adaptiveGridLevel(10,0.9f,1)==1,
+          "grid hysteresis");
+    check(efx::layout::Settings::fromIni("worldScale=64\n").worldScale==10,
+          "retired world scale migrates to WARS");
 
     // --- Raumarten, Himmel und Sonne --------------------------------------
     {

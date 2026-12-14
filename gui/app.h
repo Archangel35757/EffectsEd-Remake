@@ -913,6 +913,8 @@ private:
     std::vector<std::string> terrainPickerResult_;
     std::vector<std::string> terrainPickerEntries_;
     scene::LineSet gridLines_;
+    bool gridDirty_ = true;
+    int gridLevel_ = 0;
     scene::LineSet axisLines_;
     scene::LineSet windLines_;
     scene::Mesh skyMesh_;

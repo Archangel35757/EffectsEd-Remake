@@ -81,7 +81,6 @@ struct RoomSize {
     float groundHalfY = 600.0f;
     // Gitter im Drahtgittermodus: 20 Einheiten je Feld auf jeder Flaeche
     // (das Handbuch sagt "one foot", gemessen sind es 20 Einheiten).
-    float gridCell = 20.0f;
     float height() const { return ceilingZ - floorZ; }
     float centreZ() const { return (floorZ + ceilingZ) * 0.5f; }
 };
@@ -194,8 +193,9 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
 // Diagonale (wie GL_QUADS im Original).
 void appendWireEdges(const Mesh& mesh, std::vector<Vertex>& out);
 
+int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous);
 LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
-                  uint32_t majorColour, bool walls = false);
+                  uint32_t majorColour, bool walls = false, int level = 0);
 
 // Die drei Achsen im Ursprung. 16 Einheiten lang, wie im Original.
 // X rot, Y grün, Z blau — die Farben aus dem Bildschirmfoto.

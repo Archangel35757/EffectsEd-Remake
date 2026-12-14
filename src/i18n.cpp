@@ -490,7 +490,7 @@ const Entry kTable[] = {
     {"32 units/foot", "32 Einheiten/Fuß", "32 单位/英尺", "32 単位/フィート"},  // Scale32
     {"48 units/foot", "48 Einheiten/Fuß", "48 单位/英尺", "48 単位/フィート"},  // Scale48
     {"64 units/foot", "64 Einheiten/Fuß", "64 单位/英尺", "64 単位/フィート"},  // Scale64
-    {"8 units/foot", "8 Einheiten/Fuß", "8 单位/英尺", "8 単位/フィート"},  // Scale8
+    {"8 units/foot (Q3)", "8 Einheiten/Fuß (Q3)", "8 单位/英尺 (Q3)", "8 単位/フィート (Q3)"},  // Scale8
     {"Playback Settings", "Wiedergabe-Einstellungen", "播放设置", "再生設定"},  // DialogPlayback
     {"Repeat Mode", "Wiederholung", "循环模式", "繰り返しモード"},  // PlaybackRepeatMode
     {"Play once", "Einmal abspielen", "播放一次", "一度だけ再生"},  // PlaybackOnce
@@ -703,6 +703,7 @@ const Entry kTable[] = {
     {"Could not replace %s (error %lu).", "%s ließ sich nicht ersetzen (Fehler %lu).", "无法替换 %s（错误 %lu）。", "%s を置き換えられませんでした（エラー %lu）。"},  // UpdErrReplace
     {"Toolbars and Status Bar", "Werkzeug- und Statusleisten", "工具栏和状态栏", "ツールバーとステータスバー"},  // ViewToolbars
     {"Diagnostics", "Diagnose", "诊断", "診断"},  // ViewDiagnostics
+    {"Grid: %g units (%g ft)", "Gitter: %g Einheiten (%g Fuß)", "网格：%g 单位（%g 英尺）", "グリッド: %g 単位 (%g フィート)"},  // StatusGridSpacing
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == static_cast<size_t>(Str::Count),

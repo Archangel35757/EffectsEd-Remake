@@ -13,12 +13,9 @@ namespace {
 // stand dort an erster Stelle und hatte bei mir gefehlt — WARS ist Star Wars
 // Jedi Knight, also genau das Spiel, um das es geht.
 const WorldScale kScales[] = {
+    {i18n::Str::Scale8, 8.0f},
     {i18n::Str::Scale10, 10.0f},
     {i18n::Str::ScaleJka, 16.0f},
-    {i18n::Str::Scale32, 32.0f},
-    {i18n::Str::Scale48, 48.0f},
-    {i18n::Str::Scale64, 64.0f},
-    {i18n::Str::Scale8, 8.0f},
 };
 
 std::string trim(const std::string& s) {
@@ -297,7 +294,7 @@ Settings Settings::fromIni(const std::string& text) {
     s.split.propertiesFraction = std::clamp(s.split.propertiesFraction, 0.05f, 0.8f);
     s.split.listFraction = std::clamp(s.split.listFraction, 0.05f, 0.8f);
     if (!(s.timeScale > 0.0f && s.timeScale <= 100.0f)) s.timeScale = 1.0f;
-    if (s.worldScale <= 0.0f) s.worldScale = 16.0f;
+    if (s.worldScale != 8.0f && s.worldScale != 10.0f && s.worldScale != 16.0f) s.worldScale = 10.0f;
     if (s.orientation < 0 || s.orientation > 5) s.orientation = 0;
     if (s.roomTexture < 0 || s.roomTexture > 3) s.roomTexture = 0;
     s.updateRenderMode();

@@ -1,0 +1,5 @@
+# SP wind compatibility baseline (W1)
+Source: JACoders/OpenJK commit e0d2d8ed1901bd274dfff43bfd8ec293e069714b, code/rd-vanilla/tr_WorldEffects.cpp, CWindZone and wind command parser; code/Ravl/CVec.h strict bounds.
+This independently written core preserves the observed four wind modes, 12 total zones, global/local vector addition, strict AABB containment, update-count durations, max delta per update, selection-only tick, calm probability, and freeze/clear semantics. No time-based reinterpretation or procedural noise.
+The new resultant query intentionally does not reproduce the legacy direction/speed query bug; existing engine consumers must remain unchanged. The advection helper is a proposed new EFX consumer, not a weather particle replacement.
+Random callbacks permit host-native draw sequencing; exact random streams, floating-point equivalence, renderer lifecycle, command parsing, engine export integration, UI, collision handling, and preview playback are not yet validated or connected. This is not a claim of complete SP compatibility.

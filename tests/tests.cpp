@@ -24,6 +24,7 @@
 #include "efx/gamepath.h"
 #include "efx/camera.h"
 #include "efx/scene.h"
+#include "efx/wind.h"
 #include "efx/playback.h"
 #include "efx/assets.h"
 #include "efx/curve.h"
@@ -3424,6 +3425,58 @@ void testTerrain() {
     check(buildTerrain(settings).vertices.empty(), "reject non-finite terrain spacing");
     settings.spacing = 0.001f;
     check(buildTerrain(settings).vertices.empty(), "reject excessive terrain allocation");
+}
+
+void testSpWindCore() {
+    using namespace efx::wind;
+    struct Scripted : Random {
+        float probability = 0.9f;
+        int draws = 0;
+        float chance() override { ++draws; return probability; }
+        int integer(int lo, int) override { ++draws; return lo; }
+        float real(float, float hi) override { ++draws; return hi; }
+    } rng;
+    Field f;
+    check(f.count()==0 && f.velocity().x==0, "wind empty");
+    check(f.add(Zone::constant(Vec(100,0,0))), "wind constant added");
+    f.add(Zone::constant(Vec(-100,0,-50)));
+    f.add(Zone::local(Vec(-10,-10,-10),Vec(10,10,10),Vec(0,20,50)));
+    f.add(Zone::local(Vec(-5,-5,-5),Vec(5,5,5),Vec(0,10,0)));
+    Vec p(0,0,0), edge(10,0,0);
+    Vec v=f.velocity(&p);
+    check(v.x==0 && v.y==30 && v.z==0, "wind overlapping resultant");
+    check(f.velocity(&edge).z==-50 && f.velocity().z==-50, "wind strict bounds and global query");
+    f.update(rng);
+    check(rng.draws==0, "constant wind no random draws");
+    f.clear();
+    f.add(Zone(Variable));
+    f.update(rng);
+    check(f.zone(0).remaining==1000 && f.zone(0).current.x==0 &&
+          f.zone(0).target.x==1500 && f.zone(0).target.z==10 && rng.draws==5,
+          "SP target selection tick and range");
+    f.update(rng);
+    v=f.velocity();
+    check(std::abs(std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z)-10.0f)<0.001f &&
+          f.zone(0).remaining==999, "SP max delta per update");
+    f.setFrozen(true);
+    f.update(rng);
+    check(f.zone(0).remaining==999 && f.velocity().x==v.x, "wind freeze");
+    f.clear();
+    check(f.frozen() && f.count()==0, "wind clear preserves freeze");
+    f.setFrozen(false);
+    f.add(Zone(Gusting));
+    rng.probability=0.1f;
+    f.update(rng);
+    check(f.zone(0).remaining==2000 && f.zone(0).target.x==0 &&
+          f.zone(0).velocityMax.x==3000 && f.zone(0).velocityMax.z==100,
+          "SP gust preset and calm interval");
+    for (int i=1;i<Field::Capacity;++i) f.add(Zone::constant(Vec()));
+    check(!f.add(Zone()) && f.count()==12, "SP wind capacity");
+    v=advection(Vec(10,20,30),Vec(100,0,-100),true,50);
+    check(v.x==60 && v.y==20 && v.z==-20, "EFX wind percentage");
+    check(advection(Vec(10,20,30),Vec(100,0,-100),false,100).x==10 &&
+          advection(Vec(10,20,30),Vec(100,0,-100),true,0).x==10,
+          "EFX wind disabled and zero");
 }
 
 void testScene() {
@@ -15592,6 +15645,7 @@ int main(int argc, char** argv) {
     testFitDistance();
     testScene();
     testTerrain();
+    testSpWindCore();
     testDiagLog();
     testJobs();
     testDiagnosticIdentity();

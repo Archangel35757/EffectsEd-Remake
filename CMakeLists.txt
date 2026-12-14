@@ -55,6 +55,7 @@ add_library(efxcore STATIC
     src/gamepath.cpp
     src/camera.cpp
     src/scene.cpp
+    src/wind.cpp
     src/playback.cpp
     src/fields.cpp
     src/assets.cpp

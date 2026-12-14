@@ -120,13 +120,6 @@ void App::drawMenuBar() {
         ImGui::MenuItem(tr(Str::SettingsOpenLibrary), nullptr,
                         &settings_.openLibraryOnStart);
 
-        // Das Gitter ueber dem texturierten Raum (drawViewport). Hiess
-        // "Grid on walls and ceiling too" und schaltete nichts: die
-        // Einstellung wurde gespeichert, aber nirgends gelesen — das Gitter
-        // liegt bei geschlossenem Raum ohnehin auf allen Flaechen.
-        ImGui::MenuItem(tr(Str::SettingsGridWalls), nullptr, &settings_.gridOverRoom);
-        hint(Str::HintGridWalls);
-
         // Wie ein Effekt mit `repeatDelay` wiederholt wird.
         //
         // Aus: wie das Original — ab der ersten Ausloesung wird alle
@@ -177,30 +170,28 @@ void App::drawMenuBar() {
             ImGui::EndMenu();
         }
         ImGui::Separator();
-        ImGui::MenuItem(tr(Str::ViewMainToolbar), nullptr,
-                        &settings_.showMainToolbar);
-        ImGui::MenuItem(tr(Str::ViewEffectsToolbar), nullptr,
-                        &settings_.showEffectsToolbar);
-        ImGui::MenuItem(tr(Str::ViewPlaybackToolbar), nullptr,
-                        &settings_.showPlaybackToolbar);
-        ImGui::MenuItem(tr(Str::ViewWorldToolbar), nullptr,
-                        &settings_.showWorldToolbar);
-        ImGui::MenuItem(tr(Str::ViewStatusBar), nullptr, &settings_.showStatusBar);
+        if (ImGui::BeginMenu(tr(Str::ViewToolbars))) {
+            ImGui::MenuItem(tr(Str::ViewMainToolbar), nullptr,
+                            &settings_.showMainToolbar);
+            ImGui::MenuItem(tr(Str::ViewEffectsToolbar), nullptr,
+                            &settings_.showEffectsToolbar);
+            ImGui::MenuItem(tr(Str::ViewPlaybackToolbar), nullptr,
+                            &settings_.showPlaybackToolbar);
+            ImGui::MenuItem(tr(Str::ViewWorldToolbar), nullptr,
+                            &settings_.showWorldToolbar);
+            ImGui::MenuItem(tr(Str::ViewStatusBar), nullptr, &settings_.showStatusBar);
+            ImGui::EndMenu();
+        }
         ImGui::Separator();
         ImGui::MenuItem(tr(Str::ViewDrawAxes), nullptr, &settings_.drawAxes);
         hint(Str::HintDrawAxes);
-        ImGui::MenuItem(tr(Str::ViewWindVector), nullptr, &settings_.drawWindVector);
-        hint(Str::HintWind);
-        if (ImGui::MenuItem(tr(Str::DialogWind))) showWindDialog_ = true;
-        ImGui::Separator();
-        if (ImGui::MenuItem(tr(Str::ViewDrawRoom), nullptr, &settings_.drawRoom)) {
-            geometryDirty_ = true;
-        }
+        ImGui::MenuItem(tr(Str::ViewDrawRoom), nullptr, &settings_.drawRoom);
         hint(Str::HintDrawRoom);
         ImGui::MenuItem(tr(Str::ViewDrawGrid), nullptr, &settings_.drawGrid);
         hint(Str::HintDrawGrid);
-        ImGui::MenuItem(tr(Str::ViewLegacyDrawOrder), nullptr, &settings_.legacyDrawOrder);
-        hint(Str::HintLegacyDrawOrder);
+        ImGui::MenuItem(tr(Str::ViewWindVector), nullptr, &settings_.drawWindVector);
+        hint(Str::HintWind);
+        ImGui::Separator();
         if (ImGui::BeginMenu(tr(Str::ViewRoomStyle))) {
             const Str labels[] = {Str::RoomEnclosed, Str::RoomOpenSky, Str::RoomTerrainSky, Str::RoomNone};
             const int styles[] = {0, 1, 3, 2};
@@ -210,21 +201,15 @@ void App::drawMenuBar() {
                 if (ImGui::MenuItem(tr(labels[k]), nullptr, settings_.roomStyle == style, enabled)) {
                     const int previous = settings_.roomStyle;
                     settings_.roomStyle = style;
-                    if (previous != style && (previous == 3 || style == 3))
+                    if (previous != style)
                         previewDirty_ = true; // rebuild precomputed particle collision paths
                     geometryDirty_ = true;
                     fitTerrainPending_ = false;
                 }
             }
-            ImGui::Separator();
-            if (ImGui::MenuItem(tr(Str::TerrainProperties))) showTerrainDialog_ = true;
-            if (ImGui::MenuItem(tr(Str::TerrainFit), nullptr, false,
-                                settings_.roomStyle == 3 && renderer_ && renderer_->supportsTerrain()))
-                fitTerrainPending_ = true;
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem(tr(Str::DialogSun))) showSunDialog_ = true;
-        if (ImGui::BeginMenu(tr(Str::ViewTexturedRoom))) {
+        if (ImGui::BeginMenu(tr(Str::ViewTexturedRoom), settings_.roomStyle == 0 || settings_.roomStyle == 1)) {
             // Reihenfolge wie im Original — aus der MENUE-Ressource, nicht
             // aus der Reihenfolge der Dateinamen:
             //
@@ -249,6 +234,13 @@ void App::drawMenuBar() {
             }
             ImGui::EndMenu();
         }
+        if (ImGui::MenuItem(tr(Str::TerrainProperties))) showTerrainDialog_ = true;
+        if (ImGui::MenuItem(tr(Str::TerrainFit), nullptr, false,
+                            settings_.roomStyle == 3 && renderer_ && renderer_->supportsTerrain()))
+            fitTerrainPending_ = true;
+        if (ImGui::MenuItem(tr(Str::DialogSun))) showSunDialog_ = true;
+        if (ImGui::MenuItem(tr(Str::DialogWind))) showWindDialog_ = true;
+        ImGui::Separator();
         if (ImGui::BeginMenu(tr(Str::ViewRenderOptions))) {
             // Drei unabhaengige Schalter wie im Original; Overdraw sperrt die
             // beiden anderen.
@@ -257,6 +249,9 @@ void App::drawMenuBar() {
             ImGui::MenuItem(tr(Str::RenderWireframe), nullptr, &settings_.effectWireframe);
             ImGui::EndDisabled();
             ImGui::MenuItem(tr(Str::RenderOverdraw), nullptr, &settings_.effectOverdraw);
+            ImGui::Separator();
+            ImGui::MenuItem(tr(Str::ViewLegacyDrawOrder), nullptr, &settings_.legacyDrawOrder);
+            hint(Str::HintLegacyDrawOrder);
             ImGui::EndMenu();
         }
         ImGui::Separator();
@@ -282,14 +277,15 @@ void App::drawMenuBar() {
             if (startTabActive_ && browserEntries_.empty()) refreshBrowser();
         }
         ImGui::Separator();
-        if (ImGui::MenuItem(tr(Str::ViewGraphicsInfo))) showDriverInfoDialog_ = true;
-        hint(Str::HintGraphicsInfo);
-        if (ImGui::MenuItem(tr(Str::ViewResetLayout))) {
-            settings_.split = layout::Split{};
+        if (ImGui::MenuItem(tr(Str::ViewResetLayout))) settings_.split = layout::Split{};
+        if (ImGui::BeginMenu(tr(Str::ViewDiagnostics))) {
+            if (ImGui::MenuItem(tr(Str::ViewGraphicsInfo))) showDriverInfoDialog_ = true;
+            hint(Str::HintGraphicsInfo);
+            ImGui::MenuItem(tr(Str::WindowMessages), nullptr, &showMessagesWindow_);
+            ImGui::MenuItem(tr(Str::WindowLog), nullptr, &showLogWindow_);
+            ImGui::MenuItem(tr(Str::ViewTileNumbers), nullptr, &browserShowCells_);
+            ImGui::EndMenu();
         }
-        ImGui::MenuItem(tr(Str::WindowMessages), nullptr, &showMessagesWindow_);
-        ImGui::MenuItem(tr(Str::WindowLog), nullptr, &showLogWindow_);
-        ImGui::MenuItem(tr(Str::ViewTileNumbers), nullptr, &browserShowCells_);
         ImGui::EndMenu();
     }
 

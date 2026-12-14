@@ -218,7 +218,7 @@ void App::rebuildGeometry() {
 
     roomMesh_ = scene::buildRoomLit(roomSize_, worldScale, packColour(wall), style,
                                     sun, settings_.sunAmbient,
-                                    settings_.sunEnabled, settings_.drawRoom);
+                                    settings_.sunEnabled, true);
 
     // Himmel und Sonne nur draussen. Der Radius liegt weit hinter dem Raum,
     // aber deutlich vor der fernen Ebene — sonst wird die Kuppel weggeklippt.
@@ -243,8 +243,7 @@ void App::rebuildGeometry() {
                                   : p.roomWall;
         gridLines_ = scene::buildGrid(roomSize_, worldScale, packColour(gridColour),
                                       packColour(gridColour, 1.4f),
-                                      settings_.drawRoom &&
-                                          settings_.roomStyle == static_cast<int>(scene::RoomStyle::Enclosed));
+                                      style == scene::RoomStyle::Enclosed);
     }
     // Sechzehn Einheiten, wie im Original.
     axisLines_ = scene::buildAxes(16.0f, packColour(p.axisX), packColour(p.axisY),
@@ -1047,13 +1046,10 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         lastScheduled_ = 0;
         lastMarks_ = 0;
     }
-    // Mit Gitter zeichnet das Original den Raum nur als Drahtgitter. Mit
-    // "Grid over the textured room" bleibt er stehen, und das Gitter liegt
-    // darueber.
     const bool terrainActive = settings_.roomStyle == 3 && renderer->supportsTerrain();
-    const bool gridOverRoom = settings_.gridOverRoom && !roomMesh_.vertices.empty();
-    const bool drawGridLines = settings_.drawGrid || gridOverRoom;
-    if (!overdraw && !roomMesh_.vertices.empty() && (!settings_.drawGrid || gridOverRoom)) {
+    const bool drawGridLines = settings_.drawGrid && settings_.roomStyle != 2;
+    const bool gridOverRoom = drawGridLines && settings_.drawRoom;
+    if (!overdraw && settings_.drawRoom && !roomMesh_.vertices.empty()) {
         renderer->setBlend(render::Blend::Opaque);
 
         // Der Raum schreibt Tiefe — er verdeckt, was hinter Boden, Decke und

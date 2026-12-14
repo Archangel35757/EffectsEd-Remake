@@ -711,6 +711,8 @@ enum class Str {
     UpdErrWrite,
     UpdErrTls,
     UpdErrReplace,
+    ViewToolbars,
+    ViewDiagnostics,
     Count,
 };
 

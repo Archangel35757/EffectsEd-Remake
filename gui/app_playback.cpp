@@ -642,7 +642,7 @@ std::vector<sim::Plane> App::collisionPlanes() const {
 
     // Die Flaechen des Testraums (gemessen am Original, siehe RoomSize).
     const scene::RoomSize& r = roomSize_;
-    const bool open = !settings_.drawRoom;
+    const bool open = style != scene::RoomStyle::Enclosed;
     const float hx = open ? r.groundHalfX : r.halfX;
     const float hy = open ? r.groundHalfY : r.halfY;
     // Boden zuerst — darauf verlassen sich die Kuerzungen unten.

@@ -41,7 +41,7 @@ const Entry kTable[] = {
     {"Draw Axes", "Achsen zeichnen", "显示坐标轴", "軸を表示"},  // ViewDrawAxes
     {"Draw Room", "Raum zeichnen", "显示房间", "部屋を表示"},  // ViewDrawRoom
     {"Wireframe", "Drahtgitter", "线框", "ワイヤーフレーム"},  // ViewWireframe
-    {"Show Wind Vector", "Windvektor anzeigen", "显示风向量", "風ベクトルを表示"},  // ViewWindVector
+    {"Draw Wind Vector", "Windvektor zeichnen", "绘制风向量", "風ベクトルを描画"},  // ViewWindVector
     {"Reset View", "Ansicht zurücksetzen", "重置视图", "視点をリセット"},  // ViewResetCamera
     {"Reset Layout", "Aufteilung zurücksetzen", "重置布局", "レイアウトをリセット"},  // ViewResetLayout
     {"Screenshot to File", "Bildschirmfoto speichern", "截图到文件", "スクリーンショットを保存"},  // ViewScreenshot
@@ -144,8 +144,8 @@ const Entry kTable[] = {
     {"Draw Grid", "Gitter anzeigen", "显示网格", "グリッドを表示"},  // ViewDrawGrid
     {"Draw Order like old EffectsEd", "Zeichenreihenfolge wie altes EffectsEd", "按旧版 EffectsEd 的绘制顺序", "旧 EffectsEd の描画順"},  // ViewLegacyDrawOrder
     {"Draw world orientation axes", "Weltachsen anzeigen", "显示世界坐标轴", "ワールド座標軸を表示"},  // ToolDrawAxes
-    {"Draw the walls of the testing room", "Wände des Testraums anzeigen", "显示测试房间的墙壁", "テストルームの壁を表示"},  // ToolDrawRoom
-    {"Draw outline of testing room", "Umriss des Testraums anzeigen", "显示测试房间的轮廓", "テストルームの輪郭を表示"},  // ToolDrawGrid
+    {"Draw environment surfaces", "Umgebungsflächen anzeigen", "显示环境表面", "環境の表面を表示"},  // ToolDrawRoom
+    {"Draw reference grid", "Referenzgitter anzeigen", "显示参考网格", "参照グリッドを表示"},  // ToolDrawGrid
     {"Renders effects with textures active", "Effekte mit Texturen darstellen", "以纹理渲染特效", "テクスチャ付きでエフェクトを描画"},  // ToolDrawTextured
     {"Effects are rendered in wireframe", "Effekte als Drahtgitter darstellen", "以线框渲染特效", "エフェクトをワイヤーフレームで描画"},  // ToolDrawWireframe
     {"Shows areas of high polygon overlap", "Zeigt Bereiche mit starker Überdeckung", "显示高多边形重叠区域", "ポリゴンの重なりが多い領域を表示"},  // ToolDrawOverdraw
@@ -171,7 +171,7 @@ const Entry kTable[] = {
     {"Play Effect", "Effekt abspielen", "播放特效", "エフェクトを再生"},  // ToolPlay
     {"Pause Time", "Zeit anhalten", "暂停时间", "時間を一時停止"},  // ToolPause
     {"Stop", "Anhalten", "停止", "停止"},  // ToolStop
-    {"Room", "Raum", "房间", "部屋"},  // ViewRoomStyle
+    {"Environment", "Umgebung", "环境", "環境"},  // ViewRoomStyle
     {"Enclosed room", "Geschlossener Raum", "封闭房间", "閉じた部屋"},  // RoomEnclosed
     {"Ground and sky", "Boden und Himmel", "地面和天空", "地面と空"},  // RoomOpenSky
     {"Nothing", "Nichts", "无", "なし"},  // RoomNone
@@ -188,7 +188,7 @@ const Entry kTable[] = {
     {"Clear material", "Material entfernen", "清除材质", "マテリアルを解除"},  // TerrainClearMaterial
     {"Choose terrain shader/texture", "Gelände-Shader/Textur auswählen", "选择地形着色器/纹理", "地形シェーダー/テクスチャを選択"},  // TerrainChooseMaterial
     {"Terrain wireframe", "Gelände-Drahtgitter", "地形线框", "地形ワイヤーフレーム"},  // TerrainWire
-    {"Fit terrain", "Gelände einpassen", "适应地形", "地形に合わせる"},  // TerrainFit
+    {"Fit Terrain/Ocean", "Gelände/Meer einpassen", "适应地形/海洋", "地形/海洋に合わせる"},  // TerrainFit
     {"Invalid or oversized terrain.", "Ungültiges oder zu großes Gelände.", "地形无效或过大。", "無効または過大な地形。"},  // TerrainInvalid
     {"Terrain preview is unavailable on this renderer.", "Geländevorschau ist mit diesem Renderer nicht verfügbar.", "此渲染器不支持地形预览。", "このレンダラーでは地形プレビューを利用できません。"},  // TerrainGLOnly
     {"Sun and Sky", "Sonne und Himmel", "太阳与天空", "太陽と空"},  // DialogSun
@@ -317,7 +317,7 @@ const Entry kTable[] = {
     {"Playback", "Wiedergabe", "播放", "再生"},  // ToolbarPlayback
     {"World", "Welt", "世界", "ワールド"},  // ToolbarWorld
     {"Status Bar", "Statusleiste", "状态栏", "ステータスバー"},  // ViewStatusBar
-    {"Textured Room", "Texturierter Raum", "带纹理的房间", "テクスチャ付きの部屋"},  // ViewTexturedRoom
+    {"Room/Ground Appearance", "Raum-/Bodenoberfläche", "房间/地面外观", "部屋/地面の外観"},  // ViewTexturedRoom
     {"No Texture", "Ohne Textur", "无纹理", "テクスチャなし"},  // TextureNone
     {"Brick", "Ziegel", "砖块", "レンガ"},  // TextureBrick
     {"Dirt", "Erde", "泥土", "土"},  // TextureDirt
@@ -638,8 +638,8 @@ const Entry kTable[] = {
     {"Select the default game path used for new effects", "Spielpfad für neue Effekte festlegen", "选择新特效使用的默认游戏路径", "新しいエフェクトで使う既定のゲームパスを選択"},  // HintGamePath
     {"Draw world orientation axes", "Achsenkreuz der Welt zeichnen", "绘制世界坐标轴", "ワールド軸を表示"},  // HintDrawAxes
     {"Draw global wind vector", "Globalen Windvektor zeichnen", "绘制全局风向量", "全体の風ベクトルを表示"},  // HintWind
-    {"Draw the walls of the testing room", "Wände des Testraums zeichnen", "绘制测试房间的墙壁", "テストルームの壁を表示"},  // HintDrawRoom
-    {"Draw outline of testing room", "Umriss des Testraums zeichnen", "绘制测试房间轮廓", "テストルームの輪郭を表示"},  // HintDrawGrid
+    {"Draw environment surfaces", "Umgebungsflächen anzeigen", "显示环境表面", "環境の表面を表示"},  // HintDrawRoom
+    {"Draw reference grid", "Referenzgitter anzeigen", "显示参考网格", "参照グリッドを表示"},  // HintDrawGrid
     {"On: later segments draw on top, like the old EffectsEd. Off: like the game (additive GL_ONE GL_ONE always last)", "An: spätere Segmente liegen oben, wie im alten EffectsEd. Aus: wie im Spiel (additives GL_ONE GL_ONE immer zuletzt)", "开：后面的片段绘制在上层，与旧版 EffectsEd 相同。关：与游戏相同（加法混合 GL_ONE GL_ONE 总是最后绘制）", "オン：後のセグメントが上に描かれます（旧 EffectsEd と同じ）。オフ：ゲームと同じ（加算 GL_ONE GL_ONE は常に最後）"},  // HintLegacyDrawOrder
     {"Used for when you've moved/zoomed your object offscreen and can't find it.", "Wenn der Effekt aus dem Bild gedreht oder gezoomt ist und nicht mehr zu finden ist.", "当物体被移出或缩放到屏幕外找不到时使用。", "オブジェクトが画面外に出て見つからないときに使います。"},  // HintResetView
     {"Takes a screenshot and saves it to a file", "Bildschirmfoto der Ansicht in eine Datei", "截图并保存到文件", "スクリーンショットをファイルに保存"},  // HintScreenshot
@@ -701,6 +701,8 @@ const Entry kTable[] = {
     {"Could not write %s. Is the program folder write-protected (e.g. under Program Files)?", "%s ließ sich nicht schreiben. Ist der Programmordner schreibgeschützt (etwa unter Programme)?", "无法写入 %s。程序文件夹是否受写保护（例如位于 Program Files 下）？", "%s を書き込めませんでした。プログラムフォルダーが書き込み禁止になっていませんか（Program Files の下など）？"},  // UpdErrWrite
     {"No secure connection to GitHub. On Windows 7 install the update KB3140245 (TLS 1.2) and try again.", "Keine sichere Verbindung zu GitHub. Unter Windows 7 das Update KB3140245 (TLS 1.2) installieren und erneut versuchen.", "无法与 GitHub 建立安全连接。在 Windows 7 上请安装更新 KB3140245（TLS 1.2）后重试。", "GitHub に安全に接続できません。Windows 7 では更新プログラム KB3140245（TLS 1.2）をインストールしてから再試行してください。"},  // UpdErrTls
     {"Could not replace %s (error %lu).", "%s ließ sich nicht ersetzen (Fehler %lu).", "无法替换 %s（错误 %lu）。", "%s を置き換えられませんでした（エラー %lu）。"},  // UpdErrReplace
+    {"Toolbars and Status Bar", "Werkzeug- und Statusleisten", "工具栏和状态栏", "ツールバーとステータスバー"},  // ViewToolbars
+    {"Diagnostics", "Diagnose", "诊断", "診断"},  // ViewDiagnostics
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == static_cast<size_t>(Str::Count),

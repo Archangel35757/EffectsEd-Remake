@@ -115,7 +115,7 @@ std::string Settings::toIni() const {
     out << "openLibraryOnStart=" << (openLibraryOnStart ? 1 : 0) << "\n";
     out << "segmentRowHeight=" << segmentRowHeight << "\n";
     out << "preRoll=" << (preRoll ? 1 : 0) << "\n";
-    out << "gridOverRoom=" << (gridOverRoom ? 1 : 0) << "\n";
+    out << "independentRoomGrid=1\n";
     out << "invertMouseY=" << (invertMouseY ? 1 : 0) << "\n";
     out << "roomTexture=" << roomTexture << "\n";
     out << "effectTextured=" << (effectTextured ? 1 : 0) << "\n";
@@ -157,6 +157,7 @@ std::string Settings::toIni() const {
 Settings Settings::fromIni(const std::string& text) {
     Settings s;
     bool sawPlaybackMode = false;
+    bool independentRoomGrid = false;
     std::istringstream in(text);
     std::string line;
     while (std::getline(in, line)) {
@@ -223,6 +224,7 @@ Settings Settings::fromIni(const std::string& text) {
         else if (key == "preRoll") s.preRoll = toBool();
         // "gridOnWalls" (alt) hatte keine Wirkung und wird nicht uebernommen.
         else if (key == "gridOverRoom") s.gridOverRoom = toBool();
+        else if (key == "independentRoomGrid") independentRoomGrid = toBool();
         else if (key == "invertMouseY") s.invertMouseY = toBool();
         else if (key == "roomTexture") s.roomTexture = toInt();
         else if (key == "effectRenderMode") {
@@ -311,6 +313,13 @@ Settings Settings::fromIni(const std::string& text) {
         if (!(value > -100000.0f && value < 100000.0f)) value = -32.0f;
     }
     if (s.roomStyle < 0 || s.roomStyle > 3) s.roomStyle = 0;
+    if (!independentRoomGrid && s.roomStyle <= 1) {
+        // Preserve old visible surfaces/grid; old Draw Room disabled walls only.
+        if (!s.drawRoom && s.roomStyle == 0) s.roomStyle = 1;
+        s.drawRoom = !s.drawGrid || s.gridOverRoom;
+        s.drawGrid = s.drawGrid || s.gridOverRoom;
+    }
+    s.gridOverRoom = false;
     if (!(s.terrainWidth > 0.0f && s.terrainWidth <= 65536.0f &&
           s.terrainLength > 0.0f && s.terrainLength <= 65536.0f &&
           s.terrainSpacing >= 0.01f && s.terrainSpacing <= 65536.0f) ||

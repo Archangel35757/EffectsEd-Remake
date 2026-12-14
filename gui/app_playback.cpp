@@ -631,8 +631,14 @@ const md3::Model* App::loadModel(const std::string& name) {
 }
 
 std::vector<sim::Plane> App::collisionPlanes() const {
-    const auto style = static_cast<scene::RoomStyle>(settings_.roomStyle);
+    auto style = static_cast<scene::RoomStyle>(settings_.roomStyle);
     if (style == scene::RoomStyle::None) return {};
+    if (style == scene::RoomStyle::TerrainSky) {
+        if (renderer_ && renderer_->supportsTerrain())
+            return sim::terrainPlane(settings_.terrainElevation);
+        // Match the visual fallback in rebuildGeometry().
+        style = scene::RoomStyle::OpenSky;
+    }
 
     // Die Flaechen des Testraums (gemessen am Original, siehe RoomSize).
     const scene::RoomSize& r = roomSize_;

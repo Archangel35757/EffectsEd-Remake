@@ -182,6 +182,10 @@ camera::Vec3 positionAt(const camera::Vec3& origin, const camera::Vec3& velocity
     return origin + velocity * t + total * (0.5f * t * t);
 }
 
+std::vector<Plane> terrainPlane(float elevation) {
+    return {{{0.0f, 0.0f, 1.0f}, elevation}};
+}
+
 std::vector<Plane> roomPlanes(float halfWidth, float halfDepth, float height) {
     return roomPlanes(halfWidth, halfDepth, 0.0f, height);
 }

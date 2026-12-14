@@ -103,6 +103,10 @@ struct Hit {
 Hit trace(const camera::Vec3& from, const camera::Vec3& to,
           const std::vector<Plane>& planes);
 
+// Flat terrain preview: one upward-facing, unbounded collision plane.
+// The configured elevation is the surface datum; no enclosing walls.
+std::vector<Plane> terrainPlane(float elevation);
+
 // Der Testraum als sechs Ebenen, alle nach innen zeigend.
 std::vector<Plane> roomPlanes(float halfWidth, float halfDepth, float height);
 // Dasselbe mit Boden und Decke an beliebiger Hoehe (der Raum des Originals

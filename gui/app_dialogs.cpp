@@ -868,7 +868,10 @@ void App::drawSunDialog() {
     const int values[] = {0, 1, 3, 2};
     for (int k = 0; k < 4; ++k) {
         ImGui::BeginDisabled(values[k] == 3 && (!renderer_ || !renderer_->supportsTerrain()));
+        const int previous = settings_.roomStyle;
         if (ImGui::RadioButton(tr(styles[k]), &settings_.roomStyle, values[k])) {
+            if (previous != settings_.roomStyle && (previous == 3 || settings_.roomStyle == 3))
+                previewDirty_ = true;
             geometryDirty_ = true;
             fitTerrainPending_ = false;
         }
@@ -1005,6 +1008,8 @@ void App::drawTerrainDialog() {
         if (!terrainInvalid_) {
             settings_.terrainWidth = terrainDraft_.width;
             settings_.terrainLength = terrainDraft_.length;
+            if (settings_.roomStyle == 3 && settings_.terrainElevation != terrainDraft_.elevation)
+                previewDirty_ = true; // refresh paths at the current playback time
             settings_.terrainElevation = terrainDraft_.elevation;
             settings_.terrainSpacing = terrainDraft_.spacing;
             settings_.terrainWireframe = terrainDraftWire_;

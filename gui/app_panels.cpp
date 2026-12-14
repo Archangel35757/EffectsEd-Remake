@@ -208,7 +208,10 @@ void App::drawMenuBar() {
                 const int style = styles[k];
                 const bool enabled = style != 3 || (renderer_ && renderer_->supportsTerrain());
                 if (ImGui::MenuItem(tr(labels[k]), nullptr, settings_.roomStyle == style, enabled)) {
+                    const int previous = settings_.roomStyle;
                     settings_.roomStyle = style;
+                    if (previous != style && (previous == 3 || style == 3))
+                        previewDirty_ = true; // rebuild precomputed particle collision paths
                     geometryDirty_ = true;
                     fitTerrainPending_ = false;
                 }

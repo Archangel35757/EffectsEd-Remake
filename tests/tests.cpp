@@ -5423,6 +5423,25 @@ void testPhysics() {
     const auto planes = roomPlanes(200.0f, 200.0f, 300.0f);
     check(planes.size() == 6, "sechs Ebenen");
 
+    // Terrain is a single floor at the artist's configured elevation.
+    for (float elevation : {-20.0f, 35.0f, -80.0f}) {
+        const auto terrain = terrainPlane(elevation);
+        check(terrain.size() == 1 && terrain[0].normal.z == 1.0f &&
+              terrain[0].distance == elevation, "terrain has one configured upward plane");
+        const auto hit = trace({0, 0, elevation + 50}, {0, 0, elevation - 10}, terrain);
+        check(hit.hit && std::fabs(hit.point.z - elevation) < 0.01f,
+              "terrain downward trace hits configured elevation");
+        check(!trace({0, 0, elevation + 10}, {1000, 1000, elevation + 10}, terrain).hit,
+              "terrain has no invisible side walls");
+        check(!trace({0, 0, elevation + 10}, {0, 0, elevation + 1000}, terrain).hit,
+              "terrain has no invisible ceiling");
+        const auto path = buildPath({0, 0, elevation + 100}, {}, {}, -800.0f, 1000.0f,
+                                    terrain, 0.5f, false);
+        check(!path.impactMs.empty() && path.impactNormal[0].z > 0.9f &&
+              std::fabs(positionOnPath(path, path.impactMs[0]).z - elevation) < 0.2f,
+              "terrain particle bounce follows configured plane");
+    }
+
     // --- Wegstuecke ------------------------------------------------------
     {
         // Von oben auf den Boden.

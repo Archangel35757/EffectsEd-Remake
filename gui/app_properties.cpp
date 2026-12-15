@@ -196,7 +196,9 @@ struct SpinScope {
 };
 
 // Ein Schritt nach oben oder unten, gerundet wie im Original.
+constexpr int kSpinReset = 1000000;
 float spinStep(float value, int direction, const Spin& spin) {
+    if(direction==kSpinReset) return spin.lo<=0 && spin.hi>=0 ? 0.0f : value;
     const double step = spin.step > 0.0f ? spin.step : 1.0;
     // Der kleine Zuschlag faengt Gleitkommareste ab: 0.65 / 0.1 ist 6.4999...
     const double scaled = (static_cast<double>(value) + direction * step) / step;
@@ -230,6 +232,7 @@ int spinner(const char* mark) {
         const std::string name = std::string(mark) + (k == 0 ? "+" : "-");
         testmarke::marke(name.c_str());
         const bool hot = ImGui::IsItemHovered();
+        if(k==1 && hot && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) direction=kSpinReset;
         const bool held = ImGui::IsItemActive();
         draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y),
                             ImGui::GetColorU32(held  ? ImGuiCol_FrameBgActive
@@ -275,7 +278,7 @@ bool pairFields(float& low, float& high, bool set, float speed, float lo, float 
     ImGui::PushID("minSpin");
     if (const int d = spinner("min"); d != 0) {
         a = spinStep(low, d, g_spin);
-        minChanged = true;
+        minChanged = a != low;
     }
     ImGui::PopID();
     ImGui::SameLine(0.0f, 0.0f);
@@ -288,7 +291,7 @@ bool pairFields(float& low, float& high, bool set, float speed, float lo, float 
     ImGui::PushID("maxSpin");
     if (const int d = spinner("max"); d != 0) {
         b = spinStep(high, d, g_spin);
-        maxChanged = true;
+        maxChanged = b != high;
     }
     ImGui::PopID();
     if (!set) ImGui::PopStyleColor();
@@ -797,7 +800,7 @@ void App::drawTab(fields::Tab tab, Primitive& p) {
                 {
                     testmarke::Bereich spinArea("cull");
                     if (const int d = spinner("min"); d != 0) {
-                        p.cullRange = std::max(0, p.cullRange + d);
+                        p.cullRange = d==kSpinReset ? 0 : std::max(0, p.cullRange + d);
                         p.cullRangeSet = true;
                         changed = true;
                     }

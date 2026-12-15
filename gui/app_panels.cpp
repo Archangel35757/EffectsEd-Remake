@@ -513,7 +513,7 @@ void App::drawToolbar(float dpiScale) {
         ImGui::SetNextItemWidth(em * 8.0f);
         float slider = std::clamp(repeatSeconds, 0.05f, 5.0f);
         const bool bySlider = shared::sliderFloatFinite("##repeatSlider", &slider, 0.05f, 5.0f, "",
-                                                 ImGuiSliderFlags_Logarithmic);
+                                                 ImGuiSliderFlags_Logarithmic,0.005f);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(Str::ToolRepeatRate));
         if (bySlider) repeatSeconds = slider;
         if (byField || bySlider) setRepeatRateSeconds(repeatSeconds);
@@ -783,7 +783,7 @@ void App::drawTimeline(float dpiScale) {
     const float available = ImGui::GetContentRegionAvail().x - tail;
     ImGui::SetNextItemWidth(available > 120.0f ? available : 120.0f);
     float progress = doc().clock.progress();
-    if (shared::sliderFloatFinite("##scrub", &progress, 0.0f, 1.0f, "")) {
+    if (shared::sliderFloatFinite("##scrub", &progress, 0.0f, 1.0f, "",0,1.0f/std::max(1,doc().clock.totalFrames()),0.01f)) {
         doc().clock.setProgress(progress);
     }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(Str::TimelineScrub));

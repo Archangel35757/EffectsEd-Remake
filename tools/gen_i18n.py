@@ -190,7 +190,7 @@ S = [
  ("SunElevation","Elevation", "Höhe", "高度", "高度"),
  ("SunAzimuth","Compass direction", "Himmelsrichtung", "方位", "方位"),
  ("SunNote","Baked into the vertices — the preview has no lighting of its own", "In die Eckpunkte gebacken — die Vorschau hat keine eigene Beleuchtung", "烘焙到顶点中 — 预览本身没有光照", "頂点に焼き込み — プレビュー自体に照明はありません"),
- ("DialogWind","Wind Vector", "Windvektor", "风向量", "風ベクトル"),
+ ("DialogWind","Wind Settings", "Windeinstellungen", "风力设置", "風の設定"),
  ("WindDirection","Direction", "Richtung", "方向", "方向"),
  ("WindSpeed","Length", "Länge", "长度", "長さ"),
  ("WindDeadNote","Display only: the engine never evaluates wind for effects — the block is commented out in both branches", "Nur zur Anzeige: die Engine wertet Wind bei Effekten nirgends aus — der Block ist in beiden Zweigen auskommentiert", "仅用于显示：引擎从不为特效计算风 — 两个分支中该代码块均被注释", "表示のみ: エンジンはエフェクトに風を適用しません — 両ブランチでコメントアウト済み"),

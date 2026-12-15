@@ -362,7 +362,7 @@ void App::drawPlaybackDialog() {
     // Logarithmisch 0.05 bis 5 s wie die Werkzeugleiste des Originals.
     float rateSlider = std::clamp(playbackDraft_.repeatRateSeconds, 0.05f, 5.0f);
     if (shared::sliderFloatFinite("##rateSlider", &rateSlider, 0.05f, 5.0f, "",
-                           ImGuiSliderFlags_Logarithmic)) {
+                           ImGuiSliderFlags_Logarithmic,0.005f)) {
         playbackDraft_.setRate(rateSlider);
     }
     ImGui::TextUnformatted(tr(Str::PlaybackFrequency));
@@ -376,7 +376,7 @@ void App::drawPlaybackDialog() {
     ImGui::SetNextItemWidth(slider);
     float frequencySlider = std::clamp(playbackDraft_.frequency(), 0.2f, 20.0f);
     if (shared::sliderFloatFinite("##freqSlider", &frequencySlider, 0.2f, 20.0f, "",
-                           ImGuiSliderFlags_Logarithmic)) {
+                           ImGuiSliderFlags_Logarithmic,0.1f)) {
         playbackDraft_.setFrequency(frequencySlider);
     }
     ImGui::EndDisabled();
@@ -656,7 +656,7 @@ bool windTiming(wind::Zone& z,bool local) {
     ImGui::BeginDisabled(!calm);
     ImGui::TextUnformatted("Calm duration (seconds)");changed|=windRange("calm",z.calmMin,z.calmMax);
     float chance=z.calmChance*100;
-    if(shared::sliderFloatFinite("Calm probability (%)",&chance,0,100,"%.0f")){z.calmChance=chance/100;changed=true;}
+    if(shared::sliderFloatFinite("Calm probability (%)",&chance,0,100,"%.0f",0,1.0f)){z.calmChance=chance/100;changed=true;}
     ImGui::EndDisabled();
     float rate=z.maxDelta*60;
     if(shared::dragFloatFinite(local?"Strength transition (/s)":"Transition rate (units/s^2)",&rate,1,0.001f,100000,"%.2f")){z.maxDelta=rate/60;changed=true;}
@@ -1050,10 +1050,10 @@ void App::drawSunDialog() {
     bool changed = false;
     ImGui::SetNextItemWidth(240.0f);
     changed |= shared::sliderFloatFinite(tr(Str::SunElevation), &elevation, 1.0f, 89.0f,
-                                  "%.0f\u00B0");
+                                  "%.0f\u00B0",0,1.0f);
     ImGui::SetNextItemWidth(240.0f);
     changed |= shared::sliderFloatFinite(tr(Str::SunAzimuth), &azimuth, -180.0f, 180.0f,
-                                  "%.0f\u00B0");
+                                  "%.0f\u00B0",0,1.0f);
     if (changed) {
         const float e = elevation * 3.14159265f / 180.0f;
         const float a = azimuth * 3.14159265f / 180.0f;
@@ -1065,7 +1065,7 @@ void App::drawSunDialog() {
 
     ImGui::SetNextItemWidth(240.0f);
     if (shared::sliderFloatFinite(tr(Str::SunAmbient), &settings_.sunAmbient, 0.0f, 1.0f,
-                           "%.2f")) {
+                           "%.2f",0,0.01f,0.1f)) {
         geometryDirty_ = true;
     }
     if (ImGui::Checkbox(tr(Str::SunDisc), &settings_.drawSunDisc)) {

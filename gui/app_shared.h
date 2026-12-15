@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cmath>
+#include <algorithm>
 #include <type_traits>
 
 #include "efx/theme.h"
@@ -154,19 +155,83 @@ inline bool dragFloat3Finite(const char* label, float* v, float speed, float lo,
     const float before[3] = {v[0], v[1], v[2]};
     return ImGui::DragFloat3(label, v, speed, lo, hi, format, flags) && keepFinite(v, before, 3, lo, hi);
 }
+// Right-click snaps to the nearest coarse step; dragging retains the
+// slider's original linear/logarithmic mapping. Wheel uses a fine step.
+struct SliderGesture {
+    ImGuiID id = 0;
+    float start = 0;
+    ImVec2 mouse{};
+};
+inline SliderGesture& sliderGesture() { static SliderGesture state; return state; }
+inline bool sliderMouse(const char* label,float* v,float lo,float hi,bool vertical,
+                        ImGuiSliderFlags flags,float fine,float coarse) {
+    const ImGuiID id=ImGui::GetID(label);
+    auto& state=sliderGesture();
+    const bool hovered=ImGui::IsItemHovered();
+    const auto& io=ImGui::GetIO();
+    if (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) {
+        if(state.id==id)state.id=0;
+        return false;
+    }
+    if(ImGui::TempInputIsActive(id))return false;
+    if(hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        state.id=id;state.start=*v;state.mouse=io.MousePos;
+        ImGui::SetKeyOwner(ImGuiKey_MouseRight,id);
+    }
+    float candidate=*v;
+    if(state.id==id) {
+        if(ImGui::IsMouseDown(ImGuiMouseButton_Right)||ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+            const auto size=ImGui::GetItemRectSize();
+            const float movement=vertical?state.mouse.y-io.MousePos.y:io.MousePos.x-state.mouse.x;
+            float raw=state.start;
+            if(std::fabs(movement)>=2.0f) {
+                const float ratio=movement/std::max(1.0f,vertical?size.y:size.x);
+                if((flags&ImGuiSliderFlags_Logarithmic)&&lo>0&&hi>lo)
+                    raw=state.start*std::pow(hi/lo,ratio);
+                else raw=state.start+ratio*(hi-lo);
+            }
+            candidate=std::round(raw/coarse)*coarse;
+        }
+        if(!ImGui::IsMouseDown(ImGuiMouseButton_Right))state.id=0;
+    } else if(hovered && io.MouseWheel!=0 && !ImGui::IsAnyItemActive()) {
+        ImGui::SetKeyOwner(ImGuiKey_MouseWheelY,id);
+        candidate=std::round((*v+io.MouseWheel*fine)/fine)*fine;
+    }
+    candidate=std::clamp(candidate,lo,hi);
+    if(!std::isfinite(candidate)||candidate==*v)return false;
+    *v=candidate;ImGui::MarkItemEdited(id);return true;
+}
 inline bool sliderFloatFinite(const char* label, float* v, float lo, float hi,
-                              const char* format = "%.3f", ImGuiSliderFlags flags = 0) {
+                              const char* format = "%.3f", ImGuiSliderFlags flags = 0,
+                              float fine=0.01f,float coarse=1.0f) {
     const float before = *v;
-    // Strg+Klick macht auch aus einem Regler ein Textfeld.
-    return commitTyped(label, v, [&](float* x) {
-               return ImGui::SliderFloat(label, x, lo, hi, format, flags);
-           }) &&
-           keepFinite(v, &before, 1, lo, hi);
+    const ImGuiID id=ImGui::GetID(label);
+    bool changed=commitTyped(label, v, [&](float* x) {
+        const bool input=ImGui::TempInputIsActive(id) || ImGui::GetIO().KeyCtrl;
+        return ImGui::SliderFloat(label,x,lo,hi,(*format||!input)?format:"%.3f",flags);
+    });
+    changed|=sliderMouse(label,v,lo,hi,false,flags,fine,coarse);
+    return changed&&keepFinite(v,&before,1,lo,hi);
 }
 inline bool vSliderFloatFinite(const char* label, const ImVec2& size, float* v, float lo, float hi,
-                               const char* format = "%.3f", ImGuiSliderFlags flags = 0) {
-    const float before = *v;
-    return ImGui::VSliderFloat(label, size, v, lo, hi, format, flags) && keepFinite(v, &before, 1, lo, hi);
+                               const char* format = "%.3f", ImGuiSliderFlags flags = 0,
+                               float fine=0.1f,float coarse=1.0f) {
+    const float before=*v;
+    const ImGuiID id=ImGui::GetID(label);
+    bool changed=commitTyped(label,v,[&](float* x){
+        const float original=*x;
+        const bool typing=ImGui::TempInputIsActive(id);
+        const bool slide=ImGui::VSliderFloat(label,size,x,lo,hi,format,flags);
+        if(typing || (ImGui::IsItemHovered() && ImGui::GetIO().KeyCtrl &&
+                     ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
+            *x=original;
+            const ImRect bb(ImGui::GetItemRectMin(),ImGui::GetItemRectMax());
+            return ImGui::TempInputScalar(bb,id,label,ImGuiDataType_Float,x,format,&lo,&hi);
+        }
+        return slide;
+    });
+    changed|=sliderMouse(label,v,lo,hi,true,flags,fine,coarse);
+    return changed&&keepFinite(v,&before,1,lo,hi);
 }
 
 inline const theme::Theme& activeTheme(const layout::Settings& settings) {

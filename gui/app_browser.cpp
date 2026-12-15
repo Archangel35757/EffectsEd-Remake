@@ -152,7 +152,7 @@ void App::drawBrowser(render::Renderer* renderer, float dpiScale) {
                              browserFilter_, sizeof(browserFilter_));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(160.0f * dpiScale);
-    ImGui::SliderFloat("##tileSize", &browserTileSize_, 90.0f, 260.0f, "%.0f");
+    shared::sliderFloatFinite("##tileSize", &browserTileSize_, 90.0f, 260.0f, "%.0f",0,1.0f);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(Str::BrowserSize));
     // Quellenauswahl. Nur zeigen, wenn es ueberhaupt mehr als eine gibt —
     // ein Auswahlfeld mit einem Eintrag ist Platzverschwendung.

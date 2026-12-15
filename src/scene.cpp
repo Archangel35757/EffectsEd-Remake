@@ -15,6 +15,7 @@ static_assert(offsetof(efx::scene::Vertex, colour) == offsetof(efx::render::Vert
               "Farbfeld liegt verschieden");
 
 #include <cmath>
+#include <algorithm>
 
 namespace efx::scene {
 namespace {

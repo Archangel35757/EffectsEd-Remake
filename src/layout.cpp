@@ -39,7 +39,8 @@ void writeZone(std::ostream& out, const wind::Zone& z) {
     const auto& c=z.cylinder;
     writeVec(out,c.origin); writeVec(out,c.axis); writeVec(out,c.flow);
     out << ' ' << c.radius << ' ' << c.height << ' ' << c.core << ' ' << c.hub << ' ' << c.edge
-        << ' ' << int(c.tangential) << ' ' << int(c.axial) << ' ' << int(c.heightProfile);
+        << ' ' << int(c.tangential) << ' ' << int(c.axial) << ' ' << int(c.heightProfile)
+        << ' ' << z.strengthMin << ' ' << z.strengthMax;
 }
 bool readZone(std::istream& in, wind::Zone& z) {
     int mode=0,t=0,a=0,h=0; if (!(in>>mode) || mode<0 || mode>wind::LocalCylinder) return false;
@@ -50,6 +51,10 @@ bool readZone(std::istream& in, wind::Zone& z) {
     auto& c=q.cylinder;
     if (!readVec(in,c.origin)||!readVec(in,c.axis)||!readVec(in,c.flow)) return false;
     if (!(in>>c.radius>>c.height>>c.core>>c.hub>>c.edge>>t>>a>>h)) return false;
+    in >> std::ws;
+    if (!in.eof()) {
+        if (!(in>>q.strengthMin>>q.strengthMax) || !(q.strengthMin>=0 && q.strengthMin<=q.strengthMax && q.strengthMax<=1)) return false;
+    }
     if (!std::isfinite(q.calmChance)||!std::isfinite(q.maxDelta)||!std::isfinite(c.radius)||
         !std::isfinite(c.height)||!std::isfinite(c.core)||!std::isfinite(c.hub)||!std::isfinite(c.edge)) return false;
     if (q.durationMin<1||q.durationMax<q.durationMin||q.calmMin<1||q.calmMax<q.calmMin||

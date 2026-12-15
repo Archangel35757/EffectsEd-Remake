@@ -45,6 +45,7 @@ struct Zone {
     Cylinder cylinder;
     bool intermittent;
     float strength;
+    float strengthMin, strengthMax; // local active target multipliers, [0,1]
     explicit Zone(Mode m = Variable);
     static Zone constant(const Vec& velocity);
     static Zone local(const Vec& mins, const Vec& maxs, const Vec& velocity);

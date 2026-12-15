@@ -61,7 +61,7 @@ Vec Cylinder::velocity(const Vec& point) const {
 Zone::Zone(Mode m) : mode(m), remaining(0), durationMin(1000),
     durationMax(m==Gusting?3000:2000), calmMin(m==Gusting?2000:1000),
     calmMax(m==Gusting?4000:3000), calmChance(m==Gusting?0.5f:0.3f),
-    maxDelta(10.0f), intermittent(false), strength(1.0f) {
+    maxDelta(10.0f), intermittent(false), strength(1.0f), strengthMin(1.0f), strengthMax(1.0f) {
     const float horizontal = m==Gusting?3000.0f:1500.0f;
     const float vertical = m==Gusting?100.0f:10.0f;
     velocityMin=Vec(-horizontal,-horizontal,-vertical);
@@ -94,7 +94,7 @@ void Zone::update(Random& rng) {
         if (remaining<=0) {
             const bool calm=rng.chance()<calmChance;
             remaining=calm?rng.integer(calmMin,calmMax):rng.integer(durationMin,durationMax);
-            target.x=calm?0:1;
+            target.x=calm?0:(strengthMin==strengthMax?strengthMin:rng.real(strengthMin,strengthMax));
             return;
         }
         --remaining;

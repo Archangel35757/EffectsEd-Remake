@@ -645,13 +645,22 @@ bool windRange(const char* label,int& lo,int& hi) {
 }
 bool windTiming(wind::Zone& z,bool local) {
     bool changed=false;
-    bool calm=local?z.intermittent:z.calmChance>0;
+    if(local) {
+        changed|=ImGui::Checkbox("Variable Flow / Timing",&z.intermittent);
+        ImGui::BeginDisabled(!z.intermittent);
+        float lo=z.strengthMin*100,hi=z.strengthMax*100;
+        if(shared::dragFloatFinite("Minimum Flow (%)",&lo,1,0,100,"%.1f")) {
+            z.strengthMin=lo/100;z.strengthMax=std::max(z.strengthMin,z.strengthMax);changed=true;
+        }
+        if(shared::dragFloatFinite("Maximum Flow (%)",&hi,1,0,100,"%.1f")) {
+            z.strengthMax=hi/100;z.strengthMin=std::min(z.strengthMin,z.strengthMax);changed=true;
+        }
+    }
+    bool calm=z.calmChance>0;
     if(ImGui::Checkbox("Enable Calm Periods",&calm)){
-        if(local)z.intermittent=calm;
-        else z.calmChance=calm?(z.mode==wind::Gusting?0.5f:0.3f):0;
+        z.calmChance=calm?(z.mode==wind::Gusting||local?0.5f:0.3f):0;
         changed=true;
     }
-    ImGui::BeginDisabled(local&&!calm);
     ImGui::TextUnformatted("Active duration (seconds)");changed|=windRange("active",z.durationMin,z.durationMax);
     ImGui::BeginDisabled(!calm);
     ImGui::TextUnformatted("Calm duration (seconds)");changed|=windRange("calm",z.calmMin,z.calmMax);
@@ -660,7 +669,7 @@ bool windTiming(wind::Zone& z,bool local) {
     ImGui::EndDisabled();
     float rate=z.maxDelta*60;
     if(shared::dragFloatFinite(local?"Strength transition (/s)":"Transition rate (units/s^2)",&rate,1,0.001f,100000,"%.2f")){z.maxDelta=rate/60;changed=true;}
-    ImGui::EndDisabled();
+    if(local)ImGui::EndDisabled();
     return changed;
 }
 void liveWindGraph(const std::vector<float>& history,bool local) {
@@ -676,7 +685,7 @@ void liveWindGraph(const std::vector<float>& history,bool local) {
 void windTimingGraph(const wind::Zone& z,bool local) {
     const float lo=z.durationMin/60.0f,hi=z.durationMax/60.0f;
     const float c=(z.calmMin+z.calmMax)/120.0f;
-    float minV=1,maxV=1,nomV=1;
+    float minV=local?z.strengthMin:1,maxV=local?z.strengthMax:1,nomV=(minV+maxV)/2;
     if(!local) {
         auto near=[](float a,float b){return a<=0&&b>=0?0.0f:std::min(std::fabs(a),std::fabs(b));};
         auto far=[](float a,float b){return std::max(std::fabs(a),std::fabs(b));};
@@ -688,7 +697,14 @@ void windTimingGraph(const wind::Zone& z,bool local) {
             sum+=camera::length({a.x+(b.x-a.x)*(i+.5f)/8,a.y+(b.y-a.y)*(j+.5f)/8,a.z+(b.z-a.z)*(k+.5f)/8});
         nomV=float(sum/512);
     }
-    const float horizon=std::max(0.01f,hi+std::max(c,z.calmMax/60.0f));
+    const bool hasCalm=z.calmChance>0;
+    const float calmLo=hasCalm?z.calmMin/60.0f:0,calmHi=hasCalm?z.calmMax/60.0f:0;
+    const float horizon=std::max(0.01f,hi+calmHi);
+    const float activeNom=(lo+hi)/2;
+    const float expectedActive=(1-z.calmChance)*activeNom;
+    const float expectedCalm=z.calmChance*c;
+    const float duty=expectedActive+expectedCalm>0?expectedActive/(expectedActive+expectedCalm):0;
+    ImGui::Text("Expected active target-state duty: %.1f%%",100*duty);
     const float rate=std::max(0.0001f,z.maxDelta*60);
     const ImVec2 p=ImGui::GetCursorScreenPos(), size(ImGui::GetContentRegionAvail().x,140);
     ImGui::Dummy(size);auto* dl=ImGui::GetWindowDrawList();
@@ -696,6 +712,7 @@ void windTimingGraph(const wind::Zone& z,bool local) {
     dl->AddLine({x,y-h},{x,y},IM_COL32(140,140,140,255));dl->AddLine({x,y},{x+w,y},IM_COL32(140,140,140,255));
     auto value=[&](float t,float target,float dur){
         const float reached=std::min(target,rate*dur);
+        if(!hasCalm)return std::min(target,rate*t);
         return t<=dur?std::min(target,rate*t):std::max(0.0f,reached-rate*(t-dur));
     };
     auto pt=[&](float t,float v){return ImVec2(x+t/horizon*w,y-v/std::max(1.0f,maxV)*h);};
@@ -708,12 +725,28 @@ void windTimingGraph(const wind::Zone& z,bool local) {
     };
     curve(minV,lo,IM_COL32(55,174,110,255),true);curve(maxV,hi,IM_COL32(224,85,85,255),true);
     curve(nomV,(lo+hi)/2,IM_COL32(80,150,220,255),false);
-    dl->AddText({p.x,y-h},IM_COL32(180,180,180,255),local?"1":"max");
+    char label[32];std::snprintf(label,sizeof(label),"%.1f",std::max(1.0f,maxV));
+    dl->AddText({p.x,y-h},IM_COL32(180,180,180,255),label);
+    if(hasCalm) {
+        auto band=[&](float start,float end,ImU32 color) {
+            const auto a=pt(start,0),b=pt(end,0);
+            dl->AddLine({a.x,y-h},{a.x,y},color);
+            dl->AddLine({b.x,y-h},{b.x,y},color);
+        };
+        band(lo,hi,IM_COL32(80,150,220,60));
+        // Earliest/latest possible start of next active interval, conditioned
+        // on one active interval followed by exactly one calm interval.
+        band(lo+calmLo,hi+calmHi,IM_COL32(224,180,85,100));
+    }
     dl->AddText({p.x,y-6},IM_COL32(180,180,180,255),"0");
     dl->AddText({x+w-45,y+3},IM_COL32(180,180,180,255),"Time (s)");
     ImGui::TextColored({.2f,.7f,.4f,1},"Min");ImGui::SameLine();ImGui::TextColored({.3f,.6f,.9f,1},"Nominal");
     ImGui::SameLine();ImGui::TextColored({.9f,.3f,.3f,1},"Max");
-    ImGui::TextDisabled("Illustrative isolated active/calm interval; actual intervals are random.");
+    if(hasCalm) {
+        ImGui::TextDisabled("Active: %.2f - %.2f s | Calm: %.2f - %.2f s",lo,hi,calmLo,calmHi);
+        ImGui::TextDisabled("Conditional active/calm pair; gold markers: next interval bounds.");
+    } else ImGui::TextDisabled("No calm selection; next active target may differ.");
+    ImGui::TextDisabled(local?"Flow strength relative to configured field.":"Magnitude (units/s), starting from rest.");
 }
 }
 void App::drawWindDialog() {
@@ -815,6 +848,25 @@ void App::drawWindDialog() {
                             if(ImGui::Combo("Height Falloff",&h,"Uniform\0Toward End\0Both Ends\0")){c.heightProfile=static_cast<wind::HeightProfile>(h);changed=true;}
                             if(c.axial==wind::Hub)changed|=shared::dragFloatFinite("Hub Radius",&c.hub,0.1f,0,c.radius*0.999f);
                             changed|=shared::dragFloatFinite("Boundary Blend",&c.edge,0.1f,0,c.radius);
+                            // Sample the actual solver rather than a second UI-only profile equation.
+                            float tangent[101],radial[101],axial[101];
+                            wind::Cylinder probe=c;probe.origin=wind::Vec();probe.axis=wind::Vec(0,0,1);
+                            float vmax=1;
+                            for(int i=0;i<=100;++i){
+                                const auto v=probe.velocity(wind::Vec(c.radius*i/100,c.radius*0,c.height*0.5f));
+                                tangent[i]=v.y;radial[i]=v.x;axial[i]=v.z;
+                                vmax=std::max(vmax,std::max(std::fabs(v.x),std::max(std::fabs(v.y),std::fabs(v.z))));
+                            }
+                            ImGui::TextUnformatted("Velocity profiles vs. radius (mid-height)");
+                            ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.3f,.6f,.9f,1));
+                            ImGui::PlotLines("Tangential",tangent,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PopStyleColor();
+                            ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.85f,.6f,.25f,1));
+                            ImGui::PlotLines("Radial",radial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PopStyleColor();
+                            ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.25f,.7f,.55f,1));
+                            ImGui::PlotLines("Axial",axial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PopStyleColor();
                         }else changed|=windVec("Velocity (units/s)",z.current);
                         ImGui::EndTabItem();
                     }

@@ -45,11 +45,20 @@ int main() {
     settings.windFlagPos[2]=18;settings.windGravity=-400;
     settings.windEnabled[2]=true;
     efx::layout::Settings::LocalWind item;item.name="Fan duct";item.zone=Zone::cylindrical(c);
+    item.zone.strengthMin=0.35f;item.zone.strengthMax=0.85f;
     settings.localWind.push_back(item);
     auto restored=efx::layout::Settings::fromIni(settings.toIni());
     near(restored.windFlagPos[2],18,"probe elevation roundtrip");near(restored.windGravity,-400,"gravity roundtrip");
     if(restored.localWind.size()!=1||restored.localWind[0].name!="Fan duct"||!restored.windEnabled[2])++failures;
-    else near(restored.localWind[0].zone.cylinder.flow.z,800,"duct flow roundtrip");
+    else {
+        near(restored.localWind[0].zone.cylinder.flow.z,800,"duct flow roundtrip");
+        near(restored.localWind[0].zone.strengthMin,0.35f,"minimum strength roundtrip");
+        near(restored.localWind[0].zone.strengthMax,0.85f,"maximum strength roundtrip");
+    }
+    Zone variable=Zone::cylindrical(c);variable.intermittent=true;variable.calmChance=0;
+    variable.strengthMin=0.2f;variable.strengthMax=0.6f;variable.maxDelta=0.2f;
+    variable.update(ra);variable.update(ra);variable.update(ra);
+    near(variable.strength,0.6f,"random active strength");
     efx::scene::WindPennant flag;
     Field still;
     const auto mesh=flag.advance(still,{0,0,0},-800,1.0f/60,0xffffffffu,0xffffffffu);

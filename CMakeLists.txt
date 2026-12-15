@@ -100,6 +100,9 @@ add_test(NAME efxtests COMMAND efxtests "${CMAKE_CURRENT_SOURCE_DIR}/data")
 add_executable(efx_imgui_compat tests/imgui_compat.cpp)
 target_link_libraries(efx_imgui_compat PRIVATE efxcore)
 add_test(NAME efx_imgui_compat COMMAND efx_imgui_compat)
+add_executable(efx_wind_fields tests/wind_fields.cpp)
+target_link_libraries(efx_wind_fields PRIVATE efxcore)
+add_test(NAME efx_wind_fields COMMAND efx_wind_fields)
 
 # ---------------------------------------------------------------------------
 # Oberflaeche — nur unter Windows

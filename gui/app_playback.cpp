@@ -640,7 +640,7 @@ std::vector<sim::Plane> App::collisionPlanes() const {
         style = scene::RoomStyle::OpenSky;
     }
 
-    // Die Flaechen des Testraums (gemessen am Original, siehe RoomSize).
+    // Preview collision uses the same revised RoomSize as rendering.
     const scene::RoomSize& r = roomSize_;
     const bool open = style != scene::RoomStyle::Enclosed;
     const float hx = open ? r.groundHalfX : r.halfX;

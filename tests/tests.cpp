@@ -3500,7 +3500,8 @@ void testScene() {
         minZ = std::min(minZ, v.pos[2]); maxZ = std::max(maxZ, v.pos[2]);
     }
     // Gemessen am Original (Disassembly + Fotos, agentA ROOM-GEOMETRY.md):
-    // x -100..100, y -140..140, Boden -20, Decke 60.
+    // Legacy: x -100..100, y -140..140, floor -20, ceiling 60.
+    // WP2B: x -120..120, y -160..160, floor -20, ceiling 140.
     float minY = 1e9f, maxY = -1e9f;
     for (const auto& v : room.vertices) {
         minY = std::min(minY, v.pos[1]);
@@ -3618,6 +3619,16 @@ void testScene() {
         }
         check(colors, "room grid has neutral colour classes");
     }
+    const auto roomCollision = efx::sim::roomPlanes(size.halfX,size.halfY,size.floorZ,size.ceilingZ);
+    const auto floorHit = efx::sim::trace({0,0,0},{0,0,-40},roomCollision);
+    const auto ceilingHit = efx::sim::trace({0,0,0},{0,0,160},roomCollision);
+    const auto wallXHit = efx::sim::trace({0,0,0},{140,0,0},roomCollision);
+    const auto wallYHit = efx::sim::trace({0,0,0},{0,180,0},roomCollision);
+    check(floorHit.hit && std::fabs(floorHit.point.z+20)<0.01f &&
+          ceilingHit.hit && std::fabs(ceilingHit.point.z-140)<0.01f &&
+          wallXHit.hit && std::fabs(wallXHit.point.x-120)<0.01f &&
+          wallYHit.hit && std::fabs(wallYHit.point.y-160)<0.01f,
+          "revised collision bounds match room geometry");
     check(roomGridIntervals(0.1f).minor == 0 && roomGridIntervals(1,5).minor == 10 &&
           roomGridIntervals(2,5).minor == 5 && roomGridIntervals(6,5).minor == 2 &&
           roomGridIntervals(12,2).minor == 1 && roomGridIntervals(100,1).major == 20,
@@ -3998,8 +4009,8 @@ void testSpawnOrigin() {
     const float worldScale = 10.0f;
 
     // Gemessen am Original (Custom Fx Spawn Origin, 10 Einheiten je Fuss):
-    // Default 0/0/0, Raummitte 0/0/20, Boden 0/0/-19, Decke 0/0/59,
-    // Wand -99/0/20.
+    // Revised room: default 0/0/0, centre 0/0/60, floor 0/0/-19,
+    // ceiling 0/0/139, wall -119/0/60.
     Origin origin;
     check(efx::camera::length(origin.resolve(room, worldScale)) == 0.0f,
           "Default liegt im Weltursprung");

@@ -978,6 +978,7 @@ public:
             {Str::ViewWindVector, &layout::Settings::drawWindVector},
             {Str::ViewDrawRoom, &layout::Settings::drawRoom},
             {Str::ViewDrawGrid, &layout::Settings::drawGrid},
+            {Str::ViewDrawRulers, &layout::Settings::drawRulers},
             {Str::ViewLegacyDrawOrder, &layout::Settings::legacyDrawOrder},
         };
         for (const auto& u : liste) {
@@ -1101,16 +1102,16 @@ public:
             app->recordChange("test");
         }));
 
-        // Eigener Ursprung "an der Decke": der Effekt entsteht bei z = 59.
+        // Eigener Ursprung "an der Decke": der Effekt entsteht bei z = 139.
         menue(s, Str::MenuEffects, Str::EffectsCustomOrigin);
         s.push_back(warteBis("Ursprung offen", [] { return dialogOffen("###spawnorigin"); }, 30));
         s.push_back(klick(tr(Str::OriginOnCeiling), "###spawnorigin"));
         s.push_back(klick(tr(Str::MsgOk), "###spawnorigin"));
         menue(s, Str::MenuEffects, Str::EffectsPlay);
         s.push_back(warte(2));
-        s.push_back(pruefSchritt("Eigener Ursprung an der Decke: der Effekt entsteht bei z = 59", [] {
+        s.push_back(pruefSchritt("Eigener Ursprung an der Decke: der Effekt entsteht bei z = 139", [] {
             const auto& live = doc().particles.live();
-            return !live.empty() && std::fabs(live[0].positionAt(live[0].spawnMs).z - 59.0f) < 0.01f;
+            return !live.empty() && std::fabs(live[0].positionAt(live[0].spawnMs).z - 139.0f) < 0.01f;
         }));
         s.push_back(tu("Ursprung zurueck", [] {
             app->spawnOrigin_ = playback::Origin{};
@@ -3926,7 +3927,9 @@ public:
     }
     static void dialogAufZu(std::vector<Schritt>& s, Str menu, Str eintrag,
                             const std::string& kennung, Str knopf) {
-        menue(s, menu, eintrag);
+        if (eintrag == Str::DialogWind || eintrag == Str::DialogSun)
+            menue(s, menu, std::string(tr(eintrag)) + "...");
+        else menue(s, menu, eintrag);
         s.push_back(warteBis(std::string(tr(eintrag)) + " offen", [=] { return dialogOffen(kennung); }, 30));
         s.push_back(fensterFoto("dialog" + kennung.substr(3)));
         s.push_back(klick(tr(knopf), kennung));

@@ -59,7 +59,7 @@ struct LineSet {
 };
 
 // Maße des Raums, in Fuß. Wird mit dem Weltmaßstab in Einheiten umgerechnet.
-// Der Testraum des Originals, in Welteinheiten.
+// Original legacy room reference (historical); revised enclosed room below.
 //
 // Gemessen am Original (Disassembly von EffectsEd.exe, gegen Fotos der
 // Grundansicht bei 10 und 16 Einheiten je Fuss geprueft, Abweichung unter
@@ -72,7 +72,8 @@ struct LineSet {
 // Vorher: 32 x 48 x 20 Fuss, mit dem Massstab skaliert, Ursprung auf dem
 // Boden. Geschaetzt, nicht gemessen; der Bildeindruck war ein anderer.
 struct RoomSize {
-    // Revised enclosed preview room; ground extents remain independent.
+    // Revised enclosed preview room: 240 x 320 x 160, floor unchanged.
+    // Ground extents remain independent.
     float halfX = 120.0f;
     float halfY = 160.0f;
     float floorZ = -20.0f;

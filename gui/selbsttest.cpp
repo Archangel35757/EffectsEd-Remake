@@ -1776,7 +1776,7 @@ public:
             return std::fabs(app->settings_.timeScale-2.0f)<0.001f;
         }));
         s.push_back({"Wheel over time slider",[](int b){
-            const Element* e=finde("##timeSlider");
+            const Element* e=finde("##timeSlider","##main");
             if(!e){meldeFehler("Time slider not found");return true;}
             if(b==0)setzeMaus(e->rect.GetCenter());
             if(b==2)ImGui::GetIO().AddMouseWheelEvent(0,1);

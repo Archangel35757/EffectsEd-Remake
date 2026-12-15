@@ -161,6 +161,8 @@ struct SliderGesture {
     ImGuiID id = 0;
     float start = 0;
     ImVec2 mouse{};
+    const void* owner=nullptr;
+    int lastFrame=-1;
 };
 inline SliderGesture& sliderGesture() { static SliderGesture state; return state; }
 inline bool sliderMouse(const char* label,float* v,float lo,float hi,bool vertical,
@@ -169,18 +171,23 @@ inline bool sliderMouse(const char* label,float* v,float lo,float hi,bool vertic
     auto& state=sliderGesture();
     const bool hovered=ImGui::IsItemHovered();
     const auto& io=ImGui::GetIO();
+    const int frame=ImGui::GetFrameCount();
+    if(state.id==id&&(state.owner!=typedOwner()||state.lastFrame<frame-1))state.id=0;
     if (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) {
         if(state.id==id)state.id=0;
         return false;
     }
     if(ImGui::TempInputIsActive(id))return false;
+    if(hovered&&!ImGui::IsAnyItemActive())ImGui::SetKeyOwner(ImGuiKey_MouseWheelY,id);
     if(hovered && !ImGui::IsAnyItemActive() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
         state.id=id;state.start=*v;state.mouse=io.MousePos;
+        state.owner=typedOwner();state.lastFrame=frame;
         ImGui::SetKeyOwner(ImGuiKey_MouseRight,id);
     }
     float candidate=*v;
     bool adjusted=false;
     if(state.id==id) {
+        state.lastFrame=frame;
         if(ImGui::IsMouseDown(ImGuiMouseButton_Right)||ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
             const auto size=ImGui::GetItemRectSize();
             const float movement=vertical?state.mouse.y-io.MousePos.y:io.MousePos.x-state.mouse.x;

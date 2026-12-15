@@ -862,13 +862,13 @@ void App::drawWindDialog() {
                             }
                             ImGui::TextUnformatted(tr(Str::WindUIProfiles));
                             ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.3f,.6f,.9f,1));
-                            ImGui::PlotLines(tr(Str::WindUITangential),tangent,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PlotLines((std::string(tr(Str::WindUITangential))+"###tangentPlot").c_str(),tangent,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
                             ImGui::PopStyleColor();
                             ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.85f,.6f,.25f,1));
-                            ImGui::PlotLines(tr(Str::WindUIRadial),radial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PlotLines((std::string(tr(Str::WindUIRadial))+"###radialPlot").c_str(),radial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
                             ImGui::PopStyleColor();
                             ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.25f,.7f,.55f,1));
-                            ImGui::PlotLines(tr(Str::WindUIAxial),axial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PlotLines((std::string(tr(Str::WindUIAxial))+"###axialPlot").c_str(),axial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
                             ImGui::PopStyleColor();
                         }else changed|=windVec(tr(Str::WindUIVelocity),z.current);
                         ImGui::EndTabItem();

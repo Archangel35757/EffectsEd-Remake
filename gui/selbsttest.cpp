@@ -1750,11 +1750,42 @@ public:
         s.push_back(klickMarke("cull/min+"));
         s.push_back(warte(2));
         s.push_back(pruefSchritt("Cull Distance: Pfeil hoch 500 -> 501", [] { return gewaehlt()->cullRange == 501; }));
+        s.push_back(klickAuf("Right-click lower integer spinner",[]{return findeMarke("cull/min-");},1));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Integer spinner resets to zero",[]{return gewaehlt()->cullRange==0;}));
         s.push_back(tu("Cull 0", [] { gewaehlt()->cullRange = 0; }));
         s.push_back(warte(2));
         s.push_back(klickMarke("cull/min-"));
         s.push_back(warte(2));
         s.push_back(pruefSchritt("Cull Distance bleibt bei 0 stehen", [] { return gewaehlt()->cullRange == 0; }));
+        s.push_back(tu("Float reset fixture",[]{
+            gewaehlt()->life=Range::span(250.5f,500.5f);
+            app->recordChange("test");
+        }));
+        s.push_back(warte(2));
+        s.push_back(klickAuf("Right-click lower float spinner",[]{return findeMarke("life/max-");},1));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Float spinner resets and preserves Min <= Max",[]{
+            return gewaehlt()->life.min==0&&gewaehlt()->life.max==0;
+        }));
+        s.push_back(tu("Time slider fixture",[]{app->settings_.timeScale=1.6f;doc().clock.setSpeed(1.6f);}));
+        s.push_back(warte(2));
+        s.push_back(klick("##timeSlider","",0,1));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Right-click slider snaps to nearest integer",[]{
+            return std::fabs(app->settings_.timeScale-2.0f)<0.001f;
+        }));
+        s.push_back({"Wheel over time slider",[](int b){
+            const Element* e=finde("##timeSlider");
+            if(!e){meldeFehler("Time slider not found");return true;}
+            if(b==0)setzeMaus(e->rect.GetCenter());
+            if(b==2)ImGui::GetIO().AddMouseWheelEvent(0,1);
+            return b>=5;
+        }});
+        s.push_back(pruefSchritt("Wheel increments time slider by 0.01",[]{
+            return std::fabs(app->settings_.timeScale-2.01f)<0.001f;
+        }));
+        s.push_back(tu("Restore time scale",[]{app->settings_.timeScale=1;doc().clock.setSpeed(1);}));
         return s;
     }
 
@@ -3946,6 +3977,44 @@ public:
         dialogAufZu(s, Str::MenuHelp, Str::HelpAbout, "###about", Str::MsgOk);
         dialogAufZu(s, Str::MenuView, Str::ViewGraphicsInfo, "###driverinfo", Str::MsgOk);
         dialogAufZu(s, Str::MenuView, Str::DialogWind, "###wind", Str::MsgOk);
+        // Exercise the real local-zone controls rather than only opening the dialog.
+        auto windSettings=std::make_shared<layout::Settings>();
+        auto windEdit=std::make_shared<bool>();
+        s.push_back(tu("Save wind settings", [=]{
+            *windSettings=app->settings_;*windEdit=app->editWindZones_;
+            app->settings_.localWind.clear();app->selectedWindZone_=0;
+            app->settings_.applyWindToEffects=false;app->editWindZones_=false;
+            app->windFieldDirty_=true;
+        }));
+        menue(s,Str::MenuView,std::string(tr(Str::DialogWind))+"...");
+        s.push_back(warteBis("Wind Settings open",[]{return dialogOffen("###wind");},30));
+        s.push_back(klick(tr(Str::WindUILocal),"###wind"));
+        s.push_back(klick(tr(Str::WindUIAddCylinder),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Cylinder added and selected",[]{
+            return app->settings_.localWind.size()==1&&app->selectedWindZone_==0&&
+                app->settings_.localWind[0].zone.mode==wind::LocalCylinder;
+        }));
+        s.push_back(klick(tr(Str::WindUIDuplicate),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Duplicate preserves cylinder geometry",[]{
+            const auto& z=app->settings_.localWind;
+            return z.size()==2&&z[0].zone.cylinder.radius==z[1].zone.cylinder.radius;
+        }));
+        s.push_back(klick(tr(Str::WindUIDelete),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Delete removes selected zone",[]{return app->settings_.localWind.size()==1;}));
+        s.push_back(klick(tr(Str::WindUIEditZones),"###wind"));
+        s.push_back(klick(tr(Str::WindUIApplyEffects),"###wind"));
+        s.push_back(klick(tr(Str::MsgOk),"###wind"));
+        s.push_back(warte(3));
+        s.push_back(pruefSchritt("Viewport editing and particle preview enabled",[]{
+            return app->editWindZones_&&app->settings_.drawWindZones&&app->settings_.applyWindToEffects;
+        }));
+        s.push_back(tu("Restore wind settings",[=]{
+            app->settings_=*windSettings;app->editWindZones_=*windEdit;
+            app->windFieldDirty_=true;app->previewDirty_=true;
+        }));
         dialogAufZu(s, Str::MenuView, Str::DialogSun, "###sun", Str::MsgOk);
 
         // Wandfarbe: aendern, Abbrechen -> unveraendert.

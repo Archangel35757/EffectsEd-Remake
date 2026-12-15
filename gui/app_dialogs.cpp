@@ -638,49 +638,49 @@ bool windVec(const char* label,wind::Vec& v) {
 bool windRange(const char* label,int& lo,int& hi) {
     float a[2]={lo/60.0f,hi/60.0f};
     ImGui::PushID(label);
-    bool changed=shared::dragFloatFinite("Min",&a[0],0.05f,1.0f/60,3600,"%.2f");
-    changed|=shared::dragFloatFinite("Max",&a[1],0.05f,1.0f/60,3600,"%.2f");
+    bool changed=shared::dragFloatFinite(tr(Str::WindUIMin),&a[0],0.05f,1.0f/60,3600,"%.2f");
+    changed|=shared::dragFloatFinite(tr(Str::WindUIMax),&a[1],0.05f,1.0f/60,3600,"%.2f");
     if(changed){lo=std::max(1,int(std::round(a[0]*60)));hi=std::max(lo,int(std::round(a[1]*60)));}
     ImGui::PopID();return changed;
 }
 bool windTiming(wind::Zone& z,bool local) {
     bool changed=false;
     if(local) {
-        changed|=ImGui::Checkbox("Variable Flow / Timing",&z.intermittent);
+        changed|=ImGui::Checkbox(tr(Str::WindUIVariableTiming),&z.intermittent);
         ImGui::BeginDisabled(!z.intermittent);
         float lo=z.strengthMin*100,hi=z.strengthMax*100;
-        if(shared::dragFloatFinite("Minimum Flow (%)",&lo,1,0,100,"%.1f")) {
+        if(shared::dragFloatFinite(tr(Str::WindUIMinFlow),&lo,1,0,100,"%.1f")) {
             z.strengthMin=lo/100;z.strengthMax=std::max(z.strengthMin,z.strengthMax);changed=true;
         }
-        if(shared::dragFloatFinite("Maximum Flow (%)",&hi,1,0,100,"%.1f")) {
+        if(shared::dragFloatFinite(tr(Str::WindUIMaxFlow),&hi,1,0,100,"%.1f")) {
             z.strengthMax=hi/100;z.strengthMin=std::min(z.strengthMin,z.strengthMax);changed=true;
         }
     }
     bool calm=z.calmChance>0;
-    if(ImGui::Checkbox("Enable Calm Periods",&calm)){
+    if(ImGui::Checkbox(tr(Str::WindUICalmEnable),&calm)){
         z.calmChance=calm?(z.mode==wind::Gusting||local?0.5f:0.3f):0;
         changed=true;
     }
-    ImGui::TextUnformatted("Active duration (seconds)");changed|=windRange("active",z.durationMin,z.durationMax);
+    ImGui::TextUnformatted(tr(Str::WindUIActiveDuration));changed|=windRange("active",z.durationMin,z.durationMax);
     ImGui::BeginDisabled(!calm);
-    ImGui::TextUnformatted("Calm duration (seconds)");changed|=windRange("calm",z.calmMin,z.calmMax);
+    ImGui::TextUnformatted(tr(Str::WindUICalmDuration));changed|=windRange("calm",z.calmMin,z.calmMax);
     float chance=z.calmChance*100;
-    if(shared::sliderFloatFinite("Calm probability (%)",&chance,0,100,"%.0f",0,1.0f)){z.calmChance=chance/100;changed=true;}
+    if(shared::sliderFloatFinite(tr(Str::WindUICalmProbability),&chance,0,100,"%.0f",0,1.0f)){z.calmChance=chance/100;changed=true;}
     ImGui::EndDisabled();
     float rate=z.maxDelta*60;
-    if(shared::dragFloatFinite(local?"Strength transition (/s)":"Transition rate (units/s^2)",&rate,1,0.001f,100000,"%.2f")){z.maxDelta=rate/60;changed=true;}
+    if(shared::dragFloatFinite(local?tr(Str::WindUIStrengthTransition):tr(Str::WindUITransition),&rate,1,0.001f,100000,"%.2f")){z.maxDelta=rate/60;changed=true;}
     if(local)ImGui::EndDisabled();
     return changed;
 }
 void liveWindGraph(const std::vector<float>& history,bool local) {
-    if(history.empty()){ImGui::TextDisabled("No wind samples yet.");return;}
+    if(history.empty()){ImGui::TextDisabled(tr(Str::WindUINoSamples));return;}
     float hi=local?1.0f:std::max(1.0f,*std::max_element(history.begin(),history.end()));
-    const char* units=local?"Flow strength (0-1)":"Wind magnitude (units/s)";
+    const char* units=local?tr(Str::WindUIStrength):tr(Str::WindUIMagnitude);
     ImGui::Text("%s: %.2f",units,history.back());
     ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.3f,.6f,.9f,1));
     ImGui::PlotLines("##liveWind",history.data(),int(history.size()),0,nullptr,0,hi,ImVec2(-1,120));
     ImGui::PopStyleColor();
-    ImGui::TextDisabled("Last %.1f seconds (10 Hz).",history.size()/10.0);
+    ImGui::TextDisabled(tr(Str::WindUIHistory),history.size()/10.0);
 }
 void windTimingGraph(const wind::Zone& z,bool local) {
     const float lo=z.durationMin/60.0f,hi=z.durationMax/60.0f;
@@ -704,7 +704,7 @@ void windTimingGraph(const wind::Zone& z,bool local) {
     const float expectedActive=(1-z.calmChance)*activeNom;
     const float expectedCalm=z.calmChance*c;
     const float duty=expectedActive+expectedCalm>0?expectedActive/(expectedActive+expectedCalm):0;
-    ImGui::Text("Expected active target-state duty: %.1f%%",100*duty);
+    ImGui::Text(tr(Str::WindUIDuty),100*duty);
     const float rate=std::max(0.0001f,z.maxDelta*60);
     const ImVec2 p=ImGui::GetCursorScreenPos(), size(ImGui::GetContentRegionAvail().x,140);
     ImGui::Dummy(size);auto* dl=ImGui::GetWindowDrawList();
@@ -739,14 +739,14 @@ void windTimingGraph(const wind::Zone& z,bool local) {
         band(lo+calmLo,hi+calmHi,IM_COL32(224,180,85,100));
     }
     dl->AddText({p.x,y-6},IM_COL32(180,180,180,255),"0");
-    dl->AddText({x+w-45,y+3},IM_COL32(180,180,180,255),"Time (s)");
-    ImGui::TextColored({.2f,.7f,.4f,1},"Min");ImGui::SameLine();ImGui::TextColored({.3f,.6f,.9f,1},"Nominal");
-    ImGui::SameLine();ImGui::TextColored({.9f,.3f,.3f,1},"Max");
+    dl->AddText({x+w-45,y+3},IM_COL32(180,180,180,255),tr(Str::WindUITime));
+    ImGui::TextColored({.2f,.7f,.4f,1},tr(Str::WindUIMin));ImGui::SameLine();ImGui::TextColored({.3f,.6f,.9f,1},tr(Str::WindUINominal));
+    ImGui::SameLine();ImGui::TextColored({.9f,.3f,.3f,1},tr(Str::WindUIMax));
     if(hasCalm) {
-        ImGui::TextDisabled("Active: %.2f - %.2f s | Calm: %.2f - %.2f s",lo,hi,calmLo,calmHi);
-        ImGui::TextDisabled("Conditional active/calm pair; gold markers: next interval bounds.");
-    } else ImGui::TextDisabled("No calm selection; next active target may differ.");
-    ImGui::TextDisabled(local?"Flow strength relative to configured field.":"Magnitude (units/s), starting from rest.");
+        ImGui::TextDisabled(tr(Str::WindUITimingRanges),lo,hi,calmLo,calmHi);
+        ImGui::TextDisabled(tr(Str::WindUIConditional));
+    } else ImGui::TextDisabled(tr(Str::WindUINoCalm));
+    ImGui::TextDisabled(local?tr(Str::WindUIRelativeFlow):tr(Str::WindUIFromRest));
 }
 }
 void App::drawWindDialog() {
@@ -756,44 +756,44 @@ void App::drawWindDialog() {
     windDialogOpen_=ImGui::BeginPopupModal((std::string(tr(Str::DialogWind))+"###wind").c_str(),nullptr);
     if(!windDialogOpen_)return;
     bool changed=false;
-    ImGui::Checkbox("Live Wind Graph",&windLiveGraph_);
+    ImGui::Checkbox(tr(Str::WindUILiveGraph),&windLiveGraph_);
     if(ImGui::BeginTabBar("windTabs")){
-        if(ImGui::BeginTabItem("Global Wind")){
-            static const char* labels[]={"Constant Wind","Normal Wind","Gusting Wind"};
+        if(ImGui::BeginTabItem(tr(Str::WindUIGlobal))){
+            const char* labels[]={tr(Str::WindUIConstant),tr(Str::WindUINormal),tr(Str::WindUIGusting)};
             for(int i=0;i<3;++i){
                 ImGui::PushID(i);
                 changed|=ImGui::Checkbox(labels[i],&settings_.windEnabled[i]);
                 ImGui::SameLine();
-                if(ImGui::TreeNode("Settings")){
+                if(ImGui::TreeNode(tr(Str::WindUISettings))){
                     auto& z=settings_.globalWind[i];
-                    if(i==0)changed|=windVec("Velocity (units/s)",z.current);
+                    if(i==0)changed|=windVec(tr(Str::WindUIVelocity),z.current);
                     else{
-                        changed|=windVec("Min XYZ",z.velocityMin);changed|=windVec("Max XYZ",z.velocityMax);
+                        changed|=windVec(tr(Str::WindUIMinXYZ),z.velocityMin);changed|=windVec(tr(Str::WindUIMaxXYZ),z.velocityMax);
                         z.velocityMax.x=std::max(z.velocityMin.x,z.velocityMax.x);z.velocityMax.y=std::max(z.velocityMin.y,z.velocityMax.y);z.velocityMax.z=std::max(z.velocityMin.z,z.velocityMax.z);
                         changed|=windTiming(z,false);
                         if(windLiveGraph_)liveWindGraph(globalWindHistory_[i],false);
                         else windTimingGraph(z,false);
                     }
-                    if(ImGui::Button("Restore SP Defaults")){z=i==0?wind::Zone::constant(wind::Vec(0,800,0)):wind::Zone(static_cast<wind::Mode>(i));changed=true;}
+                    if(ImGui::Button(tr(Str::WindUIRestore))){z=i==0?wind::Zone::constant(wind::Vec(0,800,0)):wind::Zone(static_cast<wind::Mode>(i));changed=true;}
                     ImGui::TreePop();
                 }
                 ImGui::PopID();
             }
             const auto current=windField_.velocity();
-            ImGui::Text("Current global velocity: %.1f, %.1f, %.1f",current.x,current.y,current.z);
+            ImGui::Text(tr(Str::WindUICurrentGlobal),current.x,current.y,current.z);
             ImGui::EndTabItem();
         }
-        if(ImGui::BeginTabItem("Local Wind Zones")){
+        if(ImGui::BeginTabItem(tr(Str::WindUILocal))){
             auto& zones=settings_.localWind;
             int used=0;for(bool b:settings_.windEnabled)if(b)++used;for(const auto& item:zones)if(item.enabled)++used;
-            ImGui::Text("Active zones: %d / %d",used,int(wind::Field::Capacity));
+            ImGui::Text(tr(Str::WindUICapacity),used,int(wind::Field::Capacity));
             ImGui::BeginDisabled(zones.size()>=wind::Field::Capacity);
             auto add=[&](bool cylinder){
-                layout::Settings::LocalWind item;item.name=cylinder?"Cylinder":"AABB";
+                layout::Settings::LocalWind item;item.name=cylinder?tr(Str::WindUICylinder):"AABB";
                 item.zone=cylinder?wind::Zone::cylindrical(wind::Cylinder()):wind::Zone::local(wind::Vec(-50,-50,0),wind::Vec(50,50,100),wind::Vec(0,800,0));
                 item.enabled=used<wind::Field::Capacity;zones.push_back(item);selectedWindZone_=int(zones.size())-1;changed=true;
             };
-            if(ImGui::Button("Add AABB"))add(false);ImGui::SameLine();if(ImGui::Button("Add Cylinder"))add(true);
+            if(ImGui::Button(tr(Str::WindUIAddBox)))add(false);ImGui::SameLine();if(ImGui::Button(tr(Str::WindUIAddCylinder)))add(true);
             ImGui::EndDisabled();
             if(ImGui::BeginChild("windZoneList",ImVec2(0,100),ImGuiChildFlags_Borders)){
                 for(int i=0;i<int(zones.size());++i){
@@ -806,48 +806,51 @@ void App::drawWindDialog() {
             if(!zones.empty()){
                 selectedWindZone_=std::clamp(selectedWindZone_,0,int(zones.size())-1);
                 ImGui::BeginDisabled(zones.size()>=wind::Field::Capacity);
-                if(ImGui::Button("Duplicate")){auto item=zones[selectedWindZone_];item.name+=" Copy";item.enabled=used<wind::Field::Capacity;zones.push_back(item);selectedWindZone_=int(zones.size())-1;changed=true;}
+                if(ImGui::Button(tr(Str::WindUIDuplicate))){auto item=zones[selectedWindZone_];item.name+=tr(Str::WindUICopySuffix);item.enabled=used<wind::Field::Capacity;zones.push_back(item);selectedWindZone_=int(zones.size())-1;changed=true;}
                 ImGui::EndDisabled();ImGui::SameLine();
-                if(ImGui::Button("Delete")){zones.erase(zones.begin()+selectedWindZone_);selectedWindZone_=std::max(0,selectedWindZone_-1);changed=true;}
+                if(ImGui::Button(tr(Str::WindUIDelete))){zones.erase(zones.begin()+selectedWindZone_);selectedWindZone_=std::max(0,selectedWindZone_-1);changed=true;}
             }
             if(!zones.empty()){
                 auto& item=zones[selectedWindZone_];auto& z=item.zone;auto& c=z.cylinder;
                 char name[128]={};std::snprintf(name,sizeof(name),"%s",item.name.c_str());
-                if(ImGui::InputText("Zone Name",name,sizeof(name))){item.name=name;changed=true;}
+                if(ImGui::InputText(tr(Str::WindUIZoneName),name,sizeof(name))){item.name=name;changed=true;}
                 const bool cyl=z.mode==wind::LocalCylinder;
-                ImGui::TextUnformatted(cyl?"Cylindrical Wind Zone":"AABB Wind Zone (native SP)");
+                ImGui::TextUnformatted(cyl?tr(Str::WindUICylinderZone):tr(Str::WindUIBoxZone));
                 if(cyl){
-                    const char* names[]={"Custom / select preset","Pure Circular Flow","Tornado","Dust Devil","Axial Exhaust Fan","Exhaust Fan with Swirl","Helical Flow","Helicopter Downwash","Radial Inflow"};
-                    int preset=0;if(ImGui::Combo("Airflow Preset",&preset,names,9)&&preset>0){
+                    const char* names[]={tr(Str::WindUICustom),tr(Str::WindUICircular),tr(Str::WindUITornado),tr(Str::WindUIDust),tr(Str::WindUIFan),tr(Str::WindUISwirlFan),tr(Str::WindUIHelical),tr(Str::WindUIDownwash),tr(Str::WindUIInflow)};
+                    int preset=0;if(ImGui::Combo(tr(Str::WindUIPreset),&preset,names,9)&&preset>0){
                         const wind::Vec values[]={wind::Vec(),{500,0,0},{500,-100,200},{300,-50,100},{0,0,800},{100,0,800},{500,0,200},{50,200,-800},{0,-200,0}};
                         c.flow=values[preset];c.tangential=wind::Rankine;c.axial=preset==4||preset==5?wind::Hub:wind::Uniform;changed=true;
                     }
                 }
                 if(ImGui::BeginTabBar("zoneProperties")){
-                    if(ImGui::BeginTabItem("Geometry")){
+                    if(ImGui::BeginTabItem(tr(Str::WindUIGeometry))){
                         if(cyl){
-                            changed|=windVec("Base position",c.origin);
-                            const wind::Vec before=c.axis;changed|=windVec("Axis XYZ",c.axis);if(c.axis.x==0&&c.axis.y==0&&c.axis.z==0)c.axis=before;
-                            changed|=shared::dragFloatFinite("Outer Radius",&c.radius,1,1,65536);
-                            changed|=shared::dragFloatFinite("Height",&c.height,1,1,65536);
-                            changed|=shared::dragFloatFinite("Core Radius",&c.core,0.1f,0.01f,c.radius*0.999f);c.core=std::clamp(c.core,0.01f,c.radius*0.999f);
+                            changed|=windVec(tr(Str::WindUIBase),c.origin);
+                            const wind::Vec before=c.axis;changed|=windVec(tr(Str::WindUIAxis),c.axis);if(c.axis.x==0&&c.axis.y==0&&c.axis.z==0)c.axis=before;
+                            changed|=shared::dragFloatFinite(tr(Str::WindUIRadius),&c.radius,1,1,65536);
+                            changed|=shared::dragFloatFinite(tr(Str::WindUIHeight),&c.height,1,1,65536);
+                            changed|=shared::dragFloatFinite(tr(Str::WindUICore),&c.core,0.1f,0.01f,c.radius*0.999f);c.core=std::clamp(c.core,0.01f,c.radius*0.999f);
                         }else{
-                            changed|=windVec("Minimum Bounds",z.minimum);changed|=windVec("Maximum Bounds",z.maximum);
+                            changed|=windVec(tr(Str::WindUIMinBounds),z.minimum);changed|=windVec(tr(Str::WindUIMaxBounds),z.maximum);
                             z.maximum.x=std::max(z.maximum.x,z.minimum.x+0.01f);z.maximum.y=std::max(z.maximum.y,z.minimum.y+0.01f);z.maximum.z=std::max(z.maximum.z,z.minimum.z+0.01f);
                         }
                         ImGui::EndTabItem();
                     }
-                    if(ImGui::BeginTabItem("Airflow")){
+                    if(ImGui::BeginTabItem(tr(Str::WindUIAirflow))){
                         if(cyl){
-                            changed|=shared::dragFloatFinite("Tangential",&c.flow.x,1,-100000,100000);
-                            changed|=shared::dragFloatFinite("Radial (+ outward)",&c.flow.y,1,-100000,100000);
-                            changed|=shared::dragFloatFinite("Axial (+ forward)",&c.flow.z,1,-100000,100000);
+                            changed|=shared::dragFloatFinite(tr(Str::WindUITangential),&c.flow.x,1,-100000,100000);
+                            changed|=shared::dragFloatFinite(tr(Str::WindUIRadialOut),&c.flow.y,1,-100000,100000);
+                            changed|=shared::dragFloatFinite(tr(Str::WindUIAxialForward),&c.flow.z,1,-100000,100000);
                             int t=int(c.tangential),a=int(c.axial),h=int(c.heightProfile);
-                            if(ImGui::Combo("Tangential Profile",&t,"Modified Rankine Vortex\0Solid-body Rotation\0")){c.tangential=static_cast<wind::TangentialProfile>(t);changed=true;}
-                            if(ImGui::Combo("Axial Profile",&a,"Uniform\0Wall Falloff\0Center-weighted\0Fan Hub\0")){c.axial=static_cast<wind::AxialProfile>(a);changed=true;}
-                            if(ImGui::Combo("Height Falloff",&h,"Uniform\0Toward End\0Both Ends\0")){c.heightProfile=static_cast<wind::HeightProfile>(h);changed=true;}
-                            if(c.axial==wind::Hub)changed|=shared::dragFloatFinite("Hub Radius",&c.hub,0.1f,0,c.radius*0.999f);
-                            changed|=shared::dragFloatFinite("Boundary Blend",&c.edge,0.1f,0,c.radius);
+                            const char* tOptions[]={tr(Str::WindUIRankine),tr(Str::WindUISolidBody)};
+                            if(ImGui::Combo(tr(Str::WindUITangentialProfile),&t,tOptions,2)){c.tangential=static_cast<wind::TangentialProfile>(t);changed=true;}
+                            const char* aOptions[]={tr(Str::WindUIUniform),tr(Str::WindUIWallFalloff),tr(Str::WindUICenterWeighted),tr(Str::WindUIFanHub)};
+                            if(ImGui::Combo(tr(Str::WindUIAxialProfile),&a,aOptions,4)){c.axial=static_cast<wind::AxialProfile>(a);changed=true;}
+                            const char* hOptions[]={tr(Str::WindUIUniform),tr(Str::WindUITowardEnd),tr(Str::WindUIBothEnds)};
+                            if(ImGui::Combo(tr(Str::WindUIHeightFalloff),&h,hOptions,3)){c.heightProfile=static_cast<wind::HeightProfile>(h);changed=true;}
+                            if(c.axial==wind::Hub)changed|=shared::dragFloatFinite(tr(Str::WindUIHubRadius),&c.hub,0.1f,0,c.radius*0.999f);
+                            changed|=shared::dragFloatFinite(tr(Str::WindUIBoundaryBlend),&c.edge,0.1f,0,c.radius);
                             // Sample the actual solver rather than a second UI-only profile equation.
                             float tangent[101],radial[101],axial[101];
                             wind::Cylinder probe=c;probe.origin=wind::Vec();probe.axis=wind::Vec(0,0,1);
@@ -857,20 +860,20 @@ void App::drawWindDialog() {
                                 tangent[i]=v.y;radial[i]=v.x;axial[i]=v.z;
                                 vmax=std::max(vmax,std::max(std::fabs(v.x),std::max(std::fabs(v.y),std::fabs(v.z))));
                             }
-                            ImGui::TextUnformatted("Velocity profiles vs. radius (mid-height)");
+                            ImGui::TextUnformatted(tr(Str::WindUIProfiles));
                             ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.3f,.6f,.9f,1));
-                            ImGui::PlotLines("Tangential",tangent,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PlotLines(tr(Str::WindUITangential),tangent,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
                             ImGui::PopStyleColor();
                             ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.85f,.6f,.25f,1));
-                            ImGui::PlotLines("Radial",radial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PlotLines(tr(Str::WindUIRadial),radial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
                             ImGui::PopStyleColor();
                             ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.25f,.7f,.55f,1));
-                            ImGui::PlotLines("Axial",axial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
+                            ImGui::PlotLines(tr(Str::WindUIAxial),axial,101,0,nullptr,-vmax,vmax,ImVec2(-1,65));
                             ImGui::PopStyleColor();
-                        }else changed|=windVec("Velocity (units/s)",z.current);
+                        }else changed|=windVec(tr(Str::WindUIVelocity),z.current);
                         ImGui::EndTabItem();
                     }
-                    if(ImGui::BeginTabItem("Timing")){
+                    if(ImGui::BeginTabItem(tr(Str::WindUITiming))){
                         if(cyl){
                             changed|=windTiming(z,true);
                             if(z.intermittent){
@@ -878,7 +881,7 @@ void App::drawWindDialog() {
                                 else windTimingGraph(z,true);
                             }
                         }
-                        else ImGui::TextUnformatted("Native SP AABB flow is constant.");
+                        else ImGui::TextUnformatted(tr(Str::WindUIBoxConstant));
                         ImGui::EndTabItem();
                     }
                     ImGui::EndTabBar();
@@ -893,18 +896,18 @@ void App::drawWindDialog() {
     for(auto& item:settings_.localWind)if(item.enabled){if(active>=wind::Field::Capacity){item.enabled=false;changed=true;}else ++active;}
     ImGui::Separator();
     ImGui::Checkbox(tr(Str::ViewWindVector),&settings_.drawWindVector);
-    ImGui::Checkbox("Draw Wind Zones",&settings_.drawWindZones);
-    if(ImGui::Checkbox("Edit Wind Zones",&editWindZones_)&&editWindZones_)settings_.drawWindZones=true;
-    if(editWindZones_)ImGui::TextDisabled("Close dialog; drag center (XY), Shift-center (Z), or size handles.");
-    ImGui::Checkbox("Draw Airflow Vectors",&settings_.drawAirflowVectors);
-    if(ImGui::Checkbox("Freeze Wind",&settings_.freezeWind))windPreviewRefresh_=true;
-    if(ImGui::Checkbox("Apply Wind to Effects (preview extension)",&settings_.applyWindToEffects))windPreviewRefresh_=true;
-    ImGui::TextDisabled("Particle forecast starts from the current field when playback is planned.");
-    if(doc().particles.windPreviewLimited())ImGui::TextColored({1,.55f,.25f,1},"Wind preview planning limit reached.");
-    shared::dragFloat3Finite("Pennant Position",settings_.windFlagPos,1,-65536,65536,"%.1f");
-    if(ImGui::Button("Reset Pennant Position"))for(float& v:settings_.windFlagPos)v=0;
-    shared::dragFloatFinite("Environmental Gravity",&settings_.windGravity,10,-10000,10000,"%.1f");
-    ImGui::TextDisabled("Drag pole in XY; Shift-drag changes Z.");
+    ImGui::Checkbox(tr(Str::WindUIDrawZones),&settings_.drawWindZones);
+    if(ImGui::Checkbox(tr(Str::WindUIEditZones),&editWindZones_)&&editWindZones_)settings_.drawWindZones=true;
+    if(editWindZones_)ImGui::TextDisabled(tr(Str::WindUIEditHint));
+    ImGui::Checkbox(tr(Str::WindUIDrawVectors),&settings_.drawAirflowVectors);
+    if(ImGui::Checkbox(tr(Str::WindUIFreeze),&settings_.freezeWind))windPreviewRefresh_=true;
+    if(ImGui::Checkbox(tr(Str::WindUIApplyEffects),&settings_.applyWindToEffects))windPreviewRefresh_=true;
+    ImGui::TextDisabled(tr(Str::WindUIForecastHint));
+    if(doc().particles.windPreviewLimited())ImGui::TextColored({1,.55f,.25f,1},tr(Str::WindUILimit));
+    shared::dragFloat3Finite(tr(Str::WindUIPennant),settings_.windFlagPos,1,-65536,65536,"%.1f");
+    if(ImGui::Button(tr(Str::WindUIResetPennant)))for(float& v:settings_.windFlagPos)v=0;
+    shared::dragFloatFinite(tr(Str::WindUIGravity),&settings_.windGravity,10,-10000,10000,"%.1f");
+    ImGui::TextDisabled(tr(Str::WindUIDragPennant));
     if(changed){windFieldDirty_=true;windPreviewRefresh_=true;}
     if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0))){
         ImGui::CloseCurrentPopup();windDialogOpen_=false;

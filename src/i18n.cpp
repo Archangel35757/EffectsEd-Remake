@@ -563,7 +563,7 @@ const Entry kTable[] = {
     {"has a transition but neither start nor end.", "hat eine Übergangsart, aber weder start noch end.", "设置了过渡方式，但既无 start 也无 end。", "トランジションはありますが start も end もありません。"},  // VCurveNoValues
     {"is set to wave without end. The engine's end is then 1.0: the value swings between start and 1.", "ist auf wave gesetzt, ohne end. Das Ende ist dann 1.0: der Wert schwingt zwischen start und 1.", "设为 wave 但没有 end。引擎的结束值此时为 1.0：数值在 start 与 1 之间摆动。", "end の無い wave です。エンジンの終了値は 1.0 となり、値は start と 1 の間で振動します。"},  // VWaveNoEnd
     {"is random without end. The engine's end is then 1.0: the value varies between start and 1, not around start.", "ist random ohne end. Das Ende ist dann 1.0: der Wert schwankt zwischen start und 1, nicht um start herum.", "设为 random 但没有 end。引擎的结束值此时为 1.0：数值在 start 与 1 之间变化，而非围绕 start。", "end の無い random です。エンジンの終了値は 1.0 となり、値は start と 1 の間で変動し、start のまわりではありません。"},  // VRandomNoEnd
-    {"wind has no effect in any game mode. Singleplayer does not know affectedByWind, and in multiplayer the evaluating block is commented out (CL_GetWindVector was never written).", "Wind wirkt in keinem Spielmodus. Der Singleplayer kennt affectedByWind nicht, und im Multiplayer ist der auswertende Block auskommentiert (CL_GetWindVector wurde nie geschrieben).", "风在任何游戏模式下都无效。单人模式不识别 affectedByWind，多人模式中相关代码被注释掉（CL_GetWindVector 从未实现）。", "風はどのモードでも効きません。シングルでは affectedByWind を読まず、マルチでは評価部分がコメントアウトされています（CL_GetWindVector は未実装）。"},  // VWindDead
+    {"Stock SP/MP does not apply wind to effects. EffectsED can preview the extension, but game support requires an engine modification.", "Unverändertes SP/MP wendet keinen Wind auf Effekte an. EffectsED kann die Erweiterung vorführen; das Spiel benötigt eine Engine-Änderung.", "原版 SP/MP 不将风应用于特效。EffectsED 可预览此扩展，但游戏支持需要修改引擎。", "標準 SP/MP はエフェクトに風を適用しません。EffectsED で拡張をプレビューできますが、ゲームにはエンジンの変更が必要です。"},  // VWindDead
     {"has a differing end but no transition — the value stays at its start value for the whole lifetime.", "hat ein abweichendes Ende, aber keine Übergangsart — der Wert bleibt die ganze Lebensdauer auf dem Startwert.", "end 与 start 不同但没有过渡方式 — 数值在整个生命周期内保持起始值。", "end が異なりますがトランジションがありません — 値はライフ中ずっと開始値のままです。"},  // VEndNoCurve
     {"rgb has a differing end colour but no transition — the start colour stays.", "rgb hat eine abweichende Endfarbe, aber keine Übergangsart — die Startfarbe bleibt stehen.", "rgb 的结束颜色不同但没有过渡方式 — 起始颜色保持不变。", "rgb の終了色が異なりますがトランジションがありません — 開始色のままです。"},  // VRgbEndNoCurve
     {"%s \"%s\" only exists in the %s branch; the other reads over it silently.", "%s \"%s\" gibt es nur im %s-Zweig, im anderen wird es stumm überlesen.", "%s \"%s\" 仅存在于 %s 分支，另一分支会静默忽略。", "%s \"%s\" は %s 側にのみ存在し、もう一方では黙って読み飛ばされます。"},  // VFlagOnlyIn
@@ -712,6 +712,107 @@ const Entry kTable[] = {
     {"Cancel", "Abbrechen", "取消", "キャンセル"},  // GridCancel
     {"Major: %g u (%g ft) Minor: %g u (%g ft)", "Haupt: %g E (%g Fuß) Fein: %g E (%g Fuß)", "主: %g 单位 (%g 英尺) 次: %g 单位 (%g 英尺)", "主: %g 単位 (%g ft) 補助: %g 単位 (%g ft)"},  // StatusGridBoth
     {"Major: %g u (%g ft) Minor: Off", "Haupt: %g E (%g Fuß) Fein: Aus", "主: %g 单位 (%g 英尺) 次: 关闭", "主: %g 単位 (%g ft) 補助: オフ"},  // StatusGridMajorOnly
+    {"Min", "Min", "最小", "最小"},  // WindUIMin
+    {"Max", "Max", "最大", "最大"},  // WindUIMax
+    {"Nominal", "Nennwert", "标称", "公称"},  // WindUINominal
+    {"Variable Flow / Timing", "Variabler Fluss / Zeitsteuerung", "可变气流／时序", "可変流量／時間設定"},  // WindUIVariableTiming
+    {"Minimum Flow (%)", "Minimaler Fluss (%)", "最小流量 (%)", "最小流量 (%)"},  // WindUIMinFlow
+    {"Maximum Flow (%)", "Maximaler Fluss (%)", "最大流量 (%)", "最大流量 (%)"},  // WindUIMaxFlow
+    {"Enable Calm Periods", "Windpausen aktivieren", "启用静风时段", "無風期間を有効化"},  // WindUICalmEnable
+    {"Active duration (seconds)", "Winddauer (Sekunden)", "有风时长（秒）", "有風時間（秒）"},  // WindUIActiveDuration
+    {"Calm duration (seconds)", "Pausendauer (Sekunden)", "静风时长（秒）", "無風時間（秒）"},  // WindUICalmDuration
+    {"Calm probability (%)", "Pausenwahrscheinlichkeit (%)", "静风概率 (%)", "無風確率 (%)"},  // WindUICalmProbability
+    {"Strength transition (/s)", "Stärkeänderung (/s)", "强度变化率 (/s)", "強度変化率 (/s)"},  // WindUIStrengthTransition
+    {"Transition rate (units/s^2)", "Änderungsrate (Einheiten/s^2)", "变化率（单位/s^2）", "変化率（単位/s^2）"},  // WindUITransition
+    {"No wind samples yet.", "Noch keine Windmesswerte.", "尚无风力采样。", "風のサンプルがありません。"},  // WindUINoSamples
+    {"Flow strength (0-1)", "Flussstärke (0-1)", "气流强度 (0-1)", "流量強度 (0-1)"},  // WindUIStrength
+    {"Wind magnitude (units/s)", "Windbetrag (Einheiten/s)", "风速（单位/s）", "風速（単位/s）"},  // WindUIMagnitude
+    {"Last %.1f seconds (10 Hz).", "Letzte %.1f Sekunden (10 Hz).", "最近 %.1f 秒 (10 Hz)。", "直近 %.1f 秒 (10 Hz)。"},  // WindUIHistory
+    {"Expected active target-state duty: %.1f%%", "Erwarteter aktiver Sollzustandsanteil: %.1f%%", "预期有风目标状态占比：%.1f%%", "予想有風目標状態の割合: %.1f%%"},  // WindUIDuty
+    {"Time (s)", "Zeit (s)", "时间 (s)", "時間 (s)"},  // WindUITime
+    {"Active: %.2f - %.2f s | Calm: %.2f - %.2f s", "Wind: %.2f - %.2f s | Pause: %.2f - %.2f s", "有风：%.2f - %.2f s | 静风：%.2f - %.2f s", "有風: %.2f - %.2f s | 無風: %.2f - %.2f s"},  // WindUITimingRanges
+    {"Conditional active/calm pair; gold markers: next interval bounds.", "Bedingtes Wind/Pausen-Paar; goldene Marken: Grenzen des nächsten Intervalls.", "有风／静风配对示意；金色标记表示下一时段的边界。", "有風／無風の条件付きペア。金色の印は次の期間の境界。"},  // WindUIConditional
+    {"No calm selection; next active target may differ.", "Keine Windpausen; nächster Sollwert kann abweichen.", "不选择静风；下一有风目标可能不同。", "無風期間なし。次の有風目標値は変わる場合があります。"},  // WindUINoCalm
+    {"Flow strength relative to configured field.", "Flussstärke relativ zum eingestellten Feld.", "相对于设定场的气流强度。", "設定した風場に対する相対流量強度。"},  // WindUIRelativeFlow
+    {"Magnitude (units/s), starting from rest.", "Betrag (Einheiten/s), aus Ruhelage.", "风速（单位/s），从静止开始。", "静止状態からの風速（単位/s）。"},  // WindUIFromRest
+    {"Live Wind Graph", "Live-Winddiagramm", "实时风力图", "リアルタイム風グラフ"},  // WindUILiveGraph
+    {"Global Wind", "Globaler Wind", "全局风", "グローバル風"},  // WindUIGlobal
+    {"Constant Wind", "Konstanter Wind", "恒定风", "一定風"},  // WindUIConstant
+    {"Normal Wind", "Normaler Wind", "普通风", "通常風"},  // WindUINormal
+    {"Gusting Wind", "Böiger Wind", "阵风", "突風"},  // WindUIGusting
+    {"Settings", "Einstellungen", "设置", "設定"},  // WindUISettings
+    {"Velocity (units/s)", "Geschwindigkeit (Einheiten/s)", "速度（单位/s）", "速度（単位/s）"},  // WindUIVelocity
+    {"Min XYZ", "Min XYZ", "最小 XYZ", "最小 XYZ"},  // WindUIMinXYZ
+    {"Max XYZ", "Max XYZ", "最大 XYZ", "最大 XYZ"},  // WindUIMaxXYZ
+    {"Restore SP Defaults", "SP-Standardwerte wiederherstellen", "恢复 SP 默认值", "SP 既定値に戻す"},  // WindUIRestore
+    {"Current global velocity: %.1f, %.1f, %.1f", "Aktuelle globale Geschwindigkeit: %.1f, %.1f, %.1f", "当前全局速度：%.1f, %.1f, %.1f", "現在のグローバル速度: %.1f, %.1f, %.1f"},  // WindUICurrentGlobal
+    {"Local Wind Zones", "Lokale Windzonen", "局部风区", "ローカル風ゾーン"},  // WindUILocal
+    {"Active zones: %d / %d", "Aktive Zonen: %d / %d", "活动风区：%d / %d", "有効ゾーン: %d / %d"},  // WindUICapacity
+    {"Cylinder", "Zylinder", "圆柱", "円柱"},  // WindUICylinder
+    {"Add AABB", "AABB hinzufügen", "添加 AABB", "AABB を追加"},  // WindUIAddBox
+    {"Add Cylinder", "Zylinder hinzufügen", "添加圆柱", "円柱を追加"},  // WindUIAddCylinder
+    {"Duplicate", "Duplizieren", "复制", "複製"},  // WindUIDuplicate
+    {" Copy", " Kopie", " 副本", " コピー"},  // WindUICopySuffix
+    {"Delete", "Löschen", "删除", "削除"},  // WindUIDelete
+    {"Zone Name", "Zonenname", "风区名称", "ゾーン名"},  // WindUIZoneName
+    {"Cylindrical Wind Zone", "Zylindrische Windzone", "圆柱风区", "円柱風ゾーン"},  // WindUICylinderZone
+    {"AABB Wind Zone (native SP)", "AABB-Windzone (natives SP)", "AABB 风区（原生 SP）", "AABB 風ゾーン（標準 SP）"},  // WindUIBoxZone
+    {"Custom / select preset", "Benutzerdefiniert / Vorlage wählen", "自定义／选择预设", "カスタム／プリセット選択"},  // WindUICustom
+    {"Pure Circular Flow", "Reine Kreisströmung", "纯环流", "純円周流"},  // WindUICircular
+    {"Tornado", "Tornado", "龙卷风", "竜巻"},  // WindUITornado
+    {"Dust Devil", "Staubteufel", "尘卷风", "塵旋風"},  // WindUIDust
+    {"Axial Exhaust Fan", "Axialer Abluftventilator", "轴流排风扇", "軸流排気ファン"},  // WindUIFan
+    {"Exhaust Fan with Swirl", "Abluftventilator mit Drall", "旋流排风扇", "旋回排気ファン"},  // WindUISwirlFan
+    {"Helical Flow", "Schraubenströmung", "螺旋气流", "らせん流"},  // WindUIHelical
+    {"Helicopter Downwash", "Hubschrauber-Abwind", "直升机下洗流", "ヘリコプター下降流"},  // WindUIDownwash
+    {"Radial Inflow", "Radiale Einströmung", "径向内流", "半径方向流入"},  // WindUIInflow
+    {"Airflow Preset", "Strömungsvorlage", "气流预设", "気流プリセット"},  // WindUIPreset
+    {"Geometry", "Geometrie", "几何", "形状"},  // WindUIGeometry
+    {"Base position", "Basisposition", "底部位置", "基部位置"},  // WindUIBase
+    {"Axis XYZ", "Achse XYZ", "轴 XYZ", "軸 XYZ"},  // WindUIAxis
+    {"Outer Radius", "Außenradius", "外半径", "外半径"},  // WindUIRadius
+    {"Height", "Höhe", "高度", "高さ"},  // WindUIHeight
+    {"Core Radius", "Kernradius", "核心半径", "コア半径"},  // WindUICore
+    {"Minimum Bounds", "Minimale Grenzen", "最小边界", "最小境界"},  // WindUIMinBounds
+    {"Maximum Bounds", "Maximale Grenzen", "最大边界", "最大境界"},  // WindUIMaxBounds
+    {"Airflow", "Luftströmung", "气流", "気流"},  // WindUIAirflow
+    {"Tangential", "Tangential", "切向", "接線方向"},  // WindUITangential
+    {"Radial (+ outward)", "Radial (+ nach außen)", "径向（+ 向外）", "半径方向（+ 外向き）"},  // WindUIRadialOut
+    {"Axial (+ forward)", "Axial (+ vorwärts)", "轴向（+ 向前）", "軸方向（+ 順方向）"},  // WindUIAxialForward
+    {"Tangential Profile", "Tangentialprofil", "切向分布", "接線方向プロファイル"},  // WindUITangentialProfile
+    {"Modified Rankine Vortex", "Modifizierter Rankine-Wirbel", "修正 Rankine 涡", "修正ランキン渦"},  // WindUIRankine
+    {"Solid-body Rotation", "Starrkörperrotation", "刚体旋转", "剛体回転"},  // WindUISolidBody
+    {"Axial Profile", "Axialprofil", "轴向分布", "軸方向プロファイル"},  // WindUIAxialProfile
+    {"Uniform", "Gleichförmig", "均匀", "一様"},  // WindUIUniform
+    {"Wall Falloff", "Wandabfall", "壁面衰减", "壁面減衰"},  // WindUIWallFalloff
+    {"Center-weighted", "Zentrumsgewichtet", "中心加权", "中心重み付け"},  // WindUICenterWeighted
+    {"Fan Hub", "Ventilatornabe", "风扇轮毂", "ファンハブ"},  // WindUIFanHub
+    {"Height Falloff", "Höhenabfall", "高度衰减", "高さ減衰"},  // WindUIHeightFalloff
+    {"Toward End", "Zum Ende", "朝末端", "終端方向"},  // WindUITowardEnd
+    {"Both Ends", "Beide Enden", "两端", "両端"},  // WindUIBothEnds
+    {"Hub Radius", "Nabenradius", "轮毂半径", "ハブ半径"},  // WindUIHubRadius
+    {"Boundary Blend", "Randüberblendung", "边界混合", "境界ブレンド"},  // WindUIBoundaryBlend
+    {"Velocity profiles vs. radius (mid-height)", "Geschwindigkeitsprofile über Radius (halbe Höhe)", "速度随半径的分布（中部高度）", "半径に対する速度分布（中間高さ）"},  // WindUIProfiles
+    {"Radial", "Radial", "径向", "半径方向"},  // WindUIRadial
+    {"Axial", "Axial", "轴向", "軸方向"},  // WindUIAxial
+    {"Timing", "Zeitsteuerung", "时序", "時間設定"},  // WindUITiming
+    {"Native SP AABB flow is constant.", "Native SP-AABB-Strömung ist konstant.", "原生 SP AABB 气流为恒定值。", "標準 SP AABB の流れは一定です。"},  // WindUIBoxConstant
+    {"Draw Wind Zones", "Windzonen zeichnen", "绘制风区", "風ゾーンを表示"},  // WindUIDrawZones
+    {"Edit Wind Zones", "Windzonen bearbeiten", "编辑风区", "風ゾーンを編集"},  // WindUIEditZones
+    {"Close dialog; drag center (XY), Shift-center (Z), or size handles.", "Dialog schließen; Mitte (XY), Umschalt+Mitte (Z) oder Größenmarken ziehen.", "关闭对话框；拖动中心（XY）、Shift+中心（Z）或尺寸控制点。", "ダイアログを閉じ、中心（XY）、Shift+中心（Z）、またはサイズハンドルをドラッグ。"},  // WindUIEditHint
+    {"Draw Airflow Vectors", "Strömungsvektoren zeichnen", "绘制气流向量", "気流ベクトルを表示"},  // WindUIDrawVectors
+    {"Freeze Wind", "Wind einfrieren", "冻结风场", "風を固定"},  // WindUIFreeze
+    {"Apply Wind to Effects (preview extension)", "Wind auf Effekte anwenden (Vorschauerweiterung)", "将风应用于特效（预览扩展）", "エフェクトに風を適用（プレビュー拡張）"},  // WindUIApplyEffects
+    {"Particle forecast starts from the current field when playback is planned.", "Partikelprognose beginnt bei der Wiedergabeplanung mit dem aktuellen Windfeld.", "规划播放时，粒子预测从当前风场开始。", "再生計画時の風場から粒子予測を開始します。"},  // WindUIForecastHint
+    {"Wind preview planning limit reached.", "Planungsgrenze der Windvorschau erreicht.", "已达到风力预览规划上限。", "風プレビューの計画上限に達しました。"},  // WindUILimit
+    {"Pennant Position", "Wimpelposition", "风向旗位置", "風向旗の位置"},  // WindUIPennant
+    {"Reset Pennant Position", "Wimpelposition zurücksetzen", "重置风向旗位置", "風向旗の位置をリセット"},  // WindUIResetPennant
+    {"Environmental Gravity", "Umgebungsschwerkraft", "环境重力", "環境重力"},  // WindUIGravity
+    {"Drag pole in XY; Shift-drag changes Z.", "Mast in XY ziehen; Umschalt+Ziehen ändert Z.", "在 XY 平面拖动旗杆；Shift+拖动改变 Z。", "支柱を XY 方向にドラッグ。Shift+ドラッグで Z を変更。"},  // WindUIDragPennant
+    {"Global wind (units/s): %.1f, %.1f, %.1f", "Globaler Wind (Einheiten/s): %.1f, %.1f, %.1f", "全局风（单位/s）：%.1f, %.1f, %.1f", "グローバル風（単位/s）: %.1f, %.1f, %.1f"},  // WindUIMotionGlobal
+    {"Wind preview extension enabled", "Windvorschauerweiterung aktiv", "风力预览扩展已启用", "風プレビュー拡張は有効"},  // WindUIPreviewOn
+    {"Wind preview extension disabled", "Windvorschauerweiterung inaktiv", "风力预览扩展已禁用", "風プレビュー拡張は無効"},  // WindUIPreviewOff
+    {"Wind path planning limit reached", "Planungsgrenze für Windbahnen erreicht", "已达到风力轨迹规划上限", "風軌道の計画上限に達しました"},  // WindUIPathLimit
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == static_cast<size_t>(Str::Count),

@@ -228,12 +228,12 @@ void App::drawMenuBar() {
         }
         ImGui::MenuItem(tr(Str::ViewWindVector), nullptr, &settings_.drawWindVector);
         hint(Str::HintWind);
-        ImGui::MenuItem("Draw Wind Zones",nullptr,&settings_.drawWindZones);
-        if(ImGui::MenuItem("Edit Wind Zones",nullptr,&editWindZones_)){
+        ImGui::MenuItem(tr(Str::WindUIDrawZones),nullptr,&settings_.drawWindZones);
+        if(ImGui::MenuItem(tr(Str::WindUIEditZones),nullptr,&editWindZones_)){
             if(editWindZones_)settings_.drawWindZones=true;
         }
-        ImGui::MenuItem("Draw Airflow Vectors",nullptr,&settings_.drawAirflowVectors);
-        if(ImGui::MenuItem("Reset Pennant Position")) for(float& v:settings_.windFlagPos)v=0;
+        ImGui::MenuItem(tr(Str::WindUIDrawVectors),nullptr,&settings_.drawAirflowVectors);
+        if(ImGui::MenuItem(tr(Str::WindUIResetPennant))) for(float& v:settings_.windFlagPos)v=0;
         ImGui::Separator();
         if (ImGui::BeginMenu(tr(Str::ViewRoomStyle))) {
             const Str labels[] = {Str::RoomEnclosed, Str::RoomOpenSky, Str::RoomTerrainSky, Str::RoomNone};

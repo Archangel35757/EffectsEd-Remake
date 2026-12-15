@@ -663,6 +663,16 @@ bool windTiming(wind::Zone& z,bool local) {
     ImGui::EndDisabled();
     return changed;
 }
+void liveWindGraph(const std::vector<float>& history,bool local) {
+    if(history.empty()){ImGui::TextDisabled("No wind samples yet.");return;}
+    float hi=local?1.0f:std::max(1.0f,*std::max_element(history.begin(),history.end()));
+    const char* units=local?"Flow strength (0-1)":"Wind magnitude (units/s)";
+    ImGui::Text("%s: %.2f",units,history.back());
+    ImGui::PushStyleColor(ImGuiCol_PlotLines,ImVec4(.3f,.6f,.9f,1));
+    ImGui::PlotLines("##liveWind",history.data(),int(history.size()),0,nullptr,0,hi,ImVec2(-1,120));
+    ImGui::PopStyleColor();
+    ImGui::TextDisabled("Last %.1f seconds (10 Hz).",history.size()/10.0);
+}
 void windTimingGraph(const wind::Zone& z,bool local) {
     const float lo=z.durationMin/60.0f,hi=z.durationMax/60.0f;
     const float c=(z.calmMin+z.calmMax)/120.0f;
@@ -708,9 +718,12 @@ void windTimingGraph(const wind::Zone& z,bool local) {
 }
 void App::drawWindDialog() {
     if(showWindDialog_){ImGui::OpenPopup("###wind");showWindDialog_=false;}
-    ImGui::SetNextWindowSize(ImVec2(580,680),ImGuiCond_Appearing);
-    if(!ImGui::BeginPopupModal((std::string(tr(Str::DialogWind))+"###wind").c_str(),nullptr))return;
+    const ImVec2 work=ImGui::GetMainViewport()->WorkSize;
+    ImGui::SetNextWindowSize(ImVec2(std::min(580.0f,work.x-20),std::min(680.0f,work.y-20)),ImGuiCond_Appearing);
+    windDialogOpen_=ImGui::BeginPopupModal((std::string(tr(Str::DialogWind))+"###wind").c_str(),nullptr);
+    if(!windDialogOpen_)return;
     bool changed=false;
+    ImGui::Checkbox("Live Wind Graph",&windLiveGraph_);
     if(ImGui::BeginTabBar("windTabs")){
         if(ImGui::BeginTabItem("Global Wind")){
             static const char* labels[]={"Constant Wind","Normal Wind","Gusting Wind"};
@@ -724,7 +737,9 @@ void App::drawWindDialog() {
                     else{
                         changed|=windVec("Min XYZ",z.velocityMin);changed|=windVec("Max XYZ",z.velocityMax);
                         z.velocityMax.x=std::max(z.velocityMin.x,z.velocityMax.x);z.velocityMax.y=std::max(z.velocityMin.y,z.velocityMax.y);z.velocityMax.z=std::max(z.velocityMin.z,z.velocityMax.z);
-                        changed|=windTiming(z,false);windTimingGraph(z,false);
+                        changed|=windTiming(z,false);
+                        if(windLiveGraph_)liveWindGraph(globalWindHistory_[i],false);
+                        else windTimingGraph(z,false);
                     }
                     if(ImGui::Button("Restore SP Defaults")){z=i==0?wind::Zone::constant(wind::Vec(0,800,0)):wind::Zone(static_cast<wind::Mode>(i));changed=true;}
                     ImGui::TreePop();
@@ -804,7 +819,13 @@ void App::drawWindDialog() {
                         ImGui::EndTabItem();
                     }
                     if(ImGui::BeginTabItem("Timing")){
-                        if(cyl){changed|=windTiming(z,true);if(z.intermittent)windTimingGraph(z,true);}
+                        if(cyl){
+                            changed|=windTiming(z,true);
+                            if(z.intermittent){
+                                if(windLiveGraph_)liveWindGraph(localWindHistory_[selectedWindZone_],true);
+                                else windTimingGraph(z,true);
+                            }
+                        }
                         else ImGui::TextUnformatted("Native SP AABB flow is constant.");
                         ImGui::EndTabItem();
                     }
@@ -827,7 +848,7 @@ void App::drawWindDialog() {
     if(ImGui::Button("Reset Pennant Position"))for(float& v:settings_.windFlagPos)v=0;
     shared::dragFloatFinite("Environmental Gravity",&settings_.windGravity,10,-10000,10000,"%.1f");
     ImGui::TextDisabled("Drag pole in XY; Shift-drag changes Z.");
-    if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0)))ImGui::CloseCurrentPopup();
+    if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0))){ImGui::CloseCurrentPopup();windDialogOpen_=false;}
     if(changed)windFieldDirty_=true;
     ImGui::EndPopup();
 }

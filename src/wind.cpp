@@ -79,7 +79,7 @@ Zone Zone::local(const Vec& mins,const Vec& maxs,const Vec& velocity) {
     return z;
 }
 Zone Zone::cylindrical(const Cylinder& shape) {
-    Zone z(LocalCylinder); z.cylinder=shape; return z;
+    Zone z(LocalCylinder); z.cylinder=shape; z.maxDelta=1.0f/60.0f; return z;
 }
 bool Zone::localZone() const { return mode==LocalConstant || mode==LocalCylinder; }
 Vec Zone::velocityAt(const Vec& point) const {

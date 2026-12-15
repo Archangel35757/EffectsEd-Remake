@@ -1,4 +1,6 @@
 #include "efx/wind.h"
+#include "efx/layout.h"
+#include "efx/scene.h"
 #include <cmath>
 #include <cstdio>
 using namespace efx::wind;
@@ -33,5 +35,25 @@ int main() {
     for(int i=0;i<20;++i) b.advance(rb,1.0/20);
     near(a.velocity().x,b.velocity().x,"frame independent ticks");
     a.setFrozen(true); v=a.velocity(); a.advance(ra,1); near(a.velocity().x,v.x,"freeze");
+    struct CalmRandom : FixedRandom { float chance() override { return 0; } } calm;
+    Zone timed=Zone::cylindrical(c);timed.intermittent=true;timed.calmChance=1;
+    timed.calmMin=timed.calmMax=120;timed.maxDelta=0.5f;
+    Field mixed;mixed.add(Zone::constant(Vec(10,0,0)));mixed.add(timed);
+    mixed.update(calm);mixed.update(calm);mixed.update(calm);
+    v=mixed.velocity(&p);near(v.x,10,"constant survives local calm");near(v.z,0,"local calm reaches zero");
+    efx::layout::Settings settings;
+    settings.windFlagPos[2]=18;settings.windGravity=-400;
+    settings.windEnabled[2]=true;
+    efx::layout::Settings::LocalWind item;item.name="Fan duct";item.zone=Zone::cylindrical(c);
+    settings.localWind.push_back(item);
+    auto restored=efx::layout::Settings::fromIni(settings.toIni());
+    near(restored.windFlagPos[2],18,"probe elevation roundtrip");near(restored.windGravity,-400,"gravity roundtrip");
+    if(restored.localWind.size()!=1||restored.localWind[0].name!="Fan duct"||!restored.windEnabled[2])++failures;
+    else near(restored.localWind[0].zone.cylinder.flow.z,800,"duct flow roundtrip");
+    efx::scene::WindPennant flag;
+    Field still;
+    const auto mesh=flag.advance(still,{0,0,0},-800,1.0f/60,0xffffffffu,0xffffffffu);
+    if(mesh.vertices.size()<2)++failures;
+    else {near(mesh.vertices[0].pos[2],0,"pole base");near(mesh.vertices[1].pos[2],40,"fixed pole top");}
     return failures?1:0;
 }

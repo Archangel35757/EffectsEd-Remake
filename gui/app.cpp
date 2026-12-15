@@ -73,10 +73,41 @@ void App::updateWind(double seconds) {
         windField_.clear();
         for(int i=0;i<3;++i)if(settings_.windEnabled[i])windField_.add(settings_.globalWind[i]);
         for(const auto& item:settings_.localWind)if(item.enabled)windField_.add(item.zone);
+        for(auto& h:globalWindHistory_)h.clear();
+        for(auto& h:localWindHistory_)h.clear();
+        windHistoryElapsed_=0;
         windFieldDirty_=false;
     }
     windField_.setFrozen(settings_.freezeWind);
-    windField_.advance(rng,seconds);
+    // Sample the actual field at a fixed 10 Hz independently of frame rate.
+    auto sample=[&]() {
+        auto push=[](std::vector<float>& history,float v) {
+            if(history.size()>=600)history.erase(history.begin());
+            history.push_back(v);
+        };
+        int index=0;
+        for(int i=0;i<3;++i) {
+            float speed=0;
+            if(settings_.windEnabled[i]&&index<windField_.count()){
+                const auto v=windField_.zone(index++).current;
+                speed=camera::length({v.x,v.y,v.z});
+            }
+            push(globalWindHistory_[i],speed);
+        }
+        for(int i=0;i<int(settings_.localWind.size())&&i<wind::Field::Capacity;++i){
+            float strength=0;
+            if(settings_.localWind[i].enabled&&index<windField_.count())
+                strength=windField_.zone(index++).strength;
+            push(localWindHistory_[i],strength);
+        }
+    };
+    double left=std::clamp(seconds,0.0,1.0);
+    while(left>1e-9) {
+        const double step=std::min(left,0.1-windHistoryElapsed_);
+        windField_.advance(rng,step);
+        left-=step; windHistoryElapsed_+=step;
+        if(windHistoryElapsed_>=0.1-1e-9) { sample(); windHistoryElapsed_=0; }
+    }
 }
 
 void App::clampWindFlagToRoom() {
@@ -91,7 +122,8 @@ bool App::playing() const {
 bool App::needsContinuousFrames() const {
     if (doc().clock.state() == timeline::State::Playing) return true;
     if (startTabActive_) return true;               // die Kacheln laufen
-    if (settings_.drawWindVector || settings_.windEnabled[1] || settings_.windEnabled[2] || settings_.drawAirflowVectors) return true;      // die Fahne weht
+    if (settings_.drawWindVector || settings_.windEnabled[1] || settings_.windEnabled[2] || settings_.drawAirflowVectors || (windDialogOpen_&&windLiveGraph_)) return true;
+    for(const auto& item:settings_.localWind)if(item.enabled&&item.zone.intermittent)return true;      // die Fahne weht
     if (shake_.active()) return true;
     if (!texturesInFlight_.empty() || !readyTextures_.empty()) return true;
     if (jobs::pool().pendingMainTasks() > 0) return true;

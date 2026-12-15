@@ -654,6 +654,11 @@ private:
     wind::Field windField_;
     bool windFieldDirty_ = true;
     int selectedWindZone_ = 0;
+    bool windLiveGraph_ = false;
+    bool windDialogOpen_ = false;
+    double windHistoryElapsed_ = 0;
+    std::vector<float> globalWindHistory_[3];
+    std::vector<float> localWindHistory_[wind::Field::Capacity];
     void updateWind(double seconds);
     bool showSunDialog_ = false;
     bool showTerrainDialog_ = false;

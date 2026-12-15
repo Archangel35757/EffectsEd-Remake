@@ -174,11 +174,12 @@ inline bool sliderMouse(const char* label,float* v,float lo,float hi,bool vertic
         return false;
     }
     if(ImGui::TempInputIsActive(id))return false;
-    if(hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+    if(hovered && !ImGui::IsAnyItemActive() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
         state.id=id;state.start=*v;state.mouse=io.MousePos;
         ImGui::SetKeyOwner(ImGuiKey_MouseRight,id);
     }
     float candidate=*v;
+    bool adjusted=false;
     if(state.id==id) {
         if(ImGui::IsMouseDown(ImGuiMouseButton_Right)||ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
             const auto size=ImGui::GetItemRectSize();
@@ -191,15 +192,20 @@ inline bool sliderMouse(const char* label,float* v,float lo,float hi,bool vertic
                 else raw=state.start+ratio*(hi-lo);
             }
             candidate=std::round(raw/coarse)*coarse;
+            adjusted=true;
         }
         if(!ImGui::IsMouseDown(ImGuiMouseButton_Right))state.id=0;
     } else if(hovered && io.MouseWheel!=0 && !ImGui::IsAnyItemActive()) {
         ImGui::SetKeyOwner(ImGuiKey_MouseWheelY,id);
         candidate=std::round((*v+io.MouseWheel*fine)/fine)*fine;
+        adjusted=true;
     }
+    if(!adjusted)return false;
     candidate=std::clamp(candidate,lo,hi);
     if(!std::isfinite(candidate)||candidate==*v)return false;
-    *v=candidate;ImGui::MarkItemEdited(id);return true;
+    *v=candidate;
+    if(GImGui->ActiveId==0||GImGui->ActiveId==id)ImGui::MarkItemEdited(id);
+    return true;
 }
 inline bool sliderFloatFinite(const char* label, float* v, float lo, float hi,
                               const char* format = "%.3f", ImGuiSliderFlags flags = 0,

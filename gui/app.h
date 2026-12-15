@@ -362,6 +362,7 @@ private:
     void drawWindDialog();
     void drawSunDialog();
     void drawTerrainDialog();
+    void drawGridSettingsDialog();
     void drawDriverInfoDialog();
     // Effects > Import Sprite Sheet... (gui/app_sprites.cpp).
     void drawSpriteSheetDialog();
@@ -914,7 +915,10 @@ private:
     std::vector<std::string> terrainPickerEntries_;
     scene::LineSet gridLines_;
     bool gridDirty_ = true;
-    int gridLevel_ = 0;
+    scene::GridIntervals gridIntervals_{};
+    bool showGridSettings_ = false;
+    int gridDraftBase_ = 8, gridDraftFeet_ = 8;
+    bool gridDraftMinor_ = true;
     scene::LineSet axisLines_;
     scene::LineSet windLines_;
     scene::Mesh skyMesh_;

@@ -1042,9 +1042,15 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     if (drawGridLines && !overdraw) {
         const float pixelsPerUnit = innerH * std::fabs(proj[5]) /
                                     (2.0f * std::max(0.01f, camera_.distance()));
-        const int level = scene::adaptiveGridLevel(settings_.worldScale, pixelsPerUnit, gridLevel_);
-        if (gridDirty_ || level != gridLevel_) {
-            gridLevel_ = level;
+        const bool enclosed = settings_.roomStyle == 0;
+        const auto previous = gridDirty_ ? scene::GridIntervals{} : gridIntervals_;
+        const auto intervals = enclosed
+            ? scene::roomGridIntervals(pixelsPerUnit, gridDirty_ ? 5.0f : previous.minor)
+            : scene::outdoorGridIntervals(settings_.worldScale * settings_.gridMajorFeet(),
+                settings_.gridSubdivision(), settings_.drawMinorGrid, pixelsPerUnit, previous);
+        if (gridDirty_ || intervals.major != gridIntervals_.major ||
+            intervals.minor != gridIntervals_.minor) {
+            gridIntervals_ = intervals;
             scene::RoomSize gridSize = roomSize_;
             if (terrainActive) {
                 gridSize.groundHalfX = settings_.terrainWidth * 0.5f;
@@ -1054,9 +1060,15 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             const theme::Color gridColour = wallColourOverridden_
                 ? theme::Color{wallColour_[0], wallColour_[1], wallColour_[2], 1.0f}
                 : palette.roomWall;
-            gridLines_ = scene::buildGrid(gridSize, settings_.worldScale,
-                packColour(gridColour), packColour(gridColour, 1.4f),
-                settings_.roomStyle == 0, gridLevel_);
+            // Neutral contrast derived from theme luminance, not axis hue.
+            const float lum = 0.2126f*gridColour.r + 0.7152f*gridColour.g + 0.0722f*gridColour.b;
+            const float target = lum > 0.65f ? 0.0f : 1.0f;
+            const auto neutral = [&](float t) {
+                const float v = lum + (target-lum)*t;
+                return packColour({v,v,v,1.0f});
+            };
+            gridLines_ = scene::buildReferenceGrid(gridSize, intervals,
+                neutral(0.22f), neutral(0.48f), neutral(0.73f), enclosed);
             gridDirty_ = false;
         }
     }
@@ -1220,6 +1232,87 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         const ImVec2 uv0(0.0f, flipped ? 1.0f : 0.0f);
         const ImVec2 uv1(1.0f, flipped ? 0.0f : 1.0f);
         ImGui::Image(toImTexture(texture), ImVec2(innerW, innerH), uv0, uv1);
+        if (settings_.drawRulers && !overdraw) {
+            // Project signed world axes into the viewport, independently of Draw Axes.
+            // Clip in homogeneous space before perspective division.
+            const auto m = camera::multiply(proj, view);
+            auto* dl = ImGui::GetWindowDrawList();
+            const ImVec2 origin = ImGui::GetItemRectMin();
+            const ImVec2 end(origin.x + innerW, origin.y + innerH);
+            dl->PushClipRect(origin, end, true);
+            std::vector<ImVec4> occupied;
+            const float scale = settings_.worldScale;
+            const float px = innerH * std::fabs(proj[5]) /
+                             (2.0f * std::max(0.01f, camera_.distance()));
+            const theme::Color colours[] = {palette.axisX,palette.axisY,palette.axisZ};
+            const float lo[] = {settings_.roomStyle == 0 ? -roomSize_.halfX :
+                    terrainActive ? -settings_.terrainWidth*0.5f : -roomSize_.groundHalfX,
+                settings_.roomStyle == 0 ? -roomSize_.halfY :
+                    terrainActive ? -settings_.terrainLength*0.5f : -roomSize_.groundHalfY,
+                settings_.roomStyle == 0 ? roomSize_.floorZ : -roomSize_.groundHalfX};
+            const float hi[] = {-lo[0],-lo[1],settings_.roomStyle == 0 ?
+                roomSize_.ceilingZ : roomSize_.groundHalfX};
+            for (int axis = 0; axis < 3; ++axis) {
+                auto clip = [&](float v) {
+                    return ImVec4(m[12]+m[axis*4]*v, m[13]+m[axis*4+1]*v,
+                                  m[14]+m[axis*4+2]*v, m[15]+m[axis*4+3]*v);
+                };
+                auto plane = [&](const ImVec4& c, int n) {
+                    switch(n) {
+                    case 0: return c.w+c.x; case 1: return c.w-c.x;
+                    case 2: return c.w+c.y; case 3: return c.w-c.y;
+                    case 4: return zeroToOneDepth_ ? c.z : c.w+c.z;
+                    case 5: return c.w-c.z; default: return c.w-0.0001f;
+                    }
+                };
+                float left=lo[axis], right=hi[axis];
+                const ImVec4 ca=clip(left), cb=clip(right);
+                float t0=0, t1=1;
+                bool visible=true;
+                for (int k=0;k<7;++k) {
+                    const float a=plane(ca,k), b=plane(cb,k);
+                    if(a<0 && b<0){visible=false;break;}
+                    if(a<0) t0=std::max(t0,a/(a-b));
+                    else if(b<0) t1=std::min(t1,a/(a-b));
+                }
+                if(!visible || t0>=t1) continue;
+                left=lo[axis]+(hi[axis]-lo[axis])*t0;
+                right=lo[axis]+(hi[axis]-lo[axis])*t1;
+                auto screen = [&](float v) {
+                    const ImVec4 c=clip(v);
+                    return ImVec2(origin.x+(0.5f+0.5f*c.x/c.w)*innerW,
+                                  origin.y+(0.5f-0.5f*c.y/c.w)*innerH);
+                };
+                const ImVec2 a=screen(left), b=screen(right);
+                const float dx=b.x-a.x, dy=b.y-a.y, len=std::sqrt(dx*dx+dy*dy);
+                if(!(len>12)) continue;
+                const ImVec2 n(-dy/len,dx/len);
+                const auto c=colours[axis];
+                const ImU32 ink=ImGui::GetColorU32(ImVec4(c.r,c.g,c.b,0.82f));
+                dl->AddLine(a,b,ink,1.0f);
+                const float candidates[]={0.25f,0.5f,1,2,5,10,20,50,100,200,500,1000,2000,5000};
+                float feet=candidates[13];
+                for(float v:candidates) if(v*scale*px>=34 && (right-left)/(v*scale)<200) {feet=v;break;}
+                const float step=feet*scale;
+                const int first=static_cast<int>(std::ceil(left/step));
+                const int last=static_cast<int>(std::floor(right/step));
+                for(int i=first;i<=last && i-first<250;++i) {
+                    if(i==0) continue; // avoid three overlapping zero labels
+                    const ImVec2 p=screen(i*step);
+                    const ImVec2 q(p.x+n.x*5,p.y+n.y*5);
+                    dl->AddLine(ImVec2(p.x-n.x*3,p.y-n.y*3),q,ink);
+                    char label[32]; std::snprintf(label,sizeof(label),"%+g",static_cast<double>(i*feet));
+                    const ImVec2 sz=ImGui::CalcTextSize(label);
+                    const ImVec2 at(q.x+n.x*4+(n.x<0?-sz.x:0), q.y+n.y*4-sz.y*0.5f);
+                    const ImVec4 box(at.x-2,at.y-2,at.x+sz.x+2,at.y+sz.y+2);
+                    bool free=box.x>=origin.x && box.y>=origin.y && box.z<=end.x && box.w<=end.y;
+                    for(const auto& r:occupied)
+                        if(box.x<r.z && box.z>r.x && box.y<r.w && box.w>r.y) {free=false;break;}
+                    if(free){dl->AddText(at,ink,label);occupied.push_back(box);}
+                }
+            }
+            dl->PopClipRect();
+        }
         testmarke::marke("ansicht");
 
         // Erst die Fahne, dann die Kamera: beide haengen an der linken
@@ -1400,6 +1493,7 @@ void App::buildFrame(render::Renderer* renderer, int windowWidth, int windowHeig
         // Ausgerechnet auf der Startseite ist das am schlimmsten: sie ist die
         // Seite, auf der man den Spielpfad ueberhaupt erst einstellt.
         drawDialogs();
+        drawGridSettingsDialog();
         ImGui::End();
         handleShortcuts();
         return;
@@ -1472,6 +1566,7 @@ void App::buildFrame(render::Renderer* renderer, int windowWidth, int windowHeig
     }
 
     drawDialogs();
+    drawGridSettingsDialog();
     ImGui::End();
 
     handleShortcuts();

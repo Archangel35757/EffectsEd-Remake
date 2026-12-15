@@ -695,6 +695,14 @@ S = [
  ("ViewToolbars","Toolbars and Status Bar", "Werkzeug- und Statusleisten", "工具栏和状态栏", "ツールバーとステータスバー"),
  ("ViewDiagnostics","Diagnostics", "Diagnose", "诊断", "診断"),
  ("StatusGridSpacing","Grid: %g units (%g ft)", "Gitter: %g Einheiten (%g Fuß)", "网格：%g 单位（%g 英尺）", "グリッド: %g 単位 (%g フィート)"),
+ ("ViewDrawRulers", "Draw Rulers", "Lineale anzeigen", "显示标尺", "ルーラーを表示"),
+ ("ViewGridSettings", "Grid Settings...", "Gittereinstellungen...", "网格设置...", "グリッド設定..."),
+ ("GridMajorFeet", "Major spacing", "Hauptgitterabstand", "主网格间距", "主グリッド間隔"),
+ ("GridMinorLines", "Draw Minor Grid Lines (adaptive)", "Feingitter anzeigen (adaptiv)", "显示次网格线（自适应）", "補助グリッドを表示 (適応)"),
+ ("GridApply", "Apply", "Anwenden", "应用", "適用"),
+ ("GridCancel", "Cancel", "Abbrechen", "取消", "キャンセル"),
+ ("StatusGridBoth", "Major: %g u (%g ft) Minor: %g u (%g ft)", "Haupt: %g E (%g Fuß) Fein: %g E (%g Fuß)", "主: %g 单位 (%g 英尺) 次: %g 单位 (%g 英尺)", "主: %g 単位 (%g ft) 補助: %g 単位 (%g ft)"),
+ ("StatusGridMajorOnly", "Major: %g u (%g ft) Minor: Off", "Haupt: %g E (%g Fuß) Fein: Aus", "主: %g 单位 (%g 英尺) 次: 关闭", "主: %g 単位 (%g ft) 補助: オフ"),
 ]
 
 # --- Formatplatzhalter pruefen -------------------------------------------

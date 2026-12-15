@@ -704,6 +704,14 @@ const Entry kTable[] = {
     {"Toolbars and Status Bar", "Werkzeug- und Statusleisten", "工具栏和状态栏", "ツールバーとステータスバー"},  // ViewToolbars
     {"Diagnostics", "Diagnose", "诊断", "診断"},  // ViewDiagnostics
     {"Grid: %g units (%g ft)", "Gitter: %g Einheiten (%g Fuß)", "网格：%g 单位（%g 英尺）", "グリッド: %g 単位 (%g フィート)"},  // StatusGridSpacing
+    {"Draw Rulers", "Lineale anzeigen", "显示标尺", "ルーラーを表示"},  // ViewDrawRulers
+    {"Grid Settings...", "Gittereinstellungen...", "网格设置...", "グリッド設定..."},  // ViewGridSettings
+    {"Major spacing", "Hauptgitterabstand", "主网格间距", "主グリッド間隔"},  // GridMajorFeet
+    {"Draw Minor Grid Lines (adaptive)", "Feingitter anzeigen (adaptiv)", "显示次网格线（自适应）", "補助グリッドを表示 (適応)"},  // GridMinorLines
+    {"Apply", "Anwenden", "应用", "適用"},  // GridApply
+    {"Cancel", "Abbrechen", "取消", "キャンセル"},  // GridCancel
+    {"Major: %g u (%g ft) Minor: %g u (%g ft)", "Haupt: %g E (%g Fuß) Fein: %g E (%g Fuß)", "主: %g 单位 (%g 英尺) 次: %g 单位 (%g 英尺)", "主: %g 単位 (%g ft) 補助: %g 単位 (%g ft)"},  // StatusGridBoth
+    {"Major: %g u (%g ft) Minor: Off", "Haupt: %g E (%g Fuß) Fein: Aus", "主: %g 单位 (%g 英尺) 次: 关闭", "主: %g 単位 (%g ft) 補助: オフ"},  // StatusGridMajorOnly
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == static_cast<size_t>(Str::Count),

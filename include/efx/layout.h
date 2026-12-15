@@ -90,6 +90,12 @@ struct Settings {
     // der Schalter zeichnet den Raum ALS Drahtgitter statt als Flaechen, auf
     // allen sechs Seiten, 20 Einheiten je Feld. Darum aus, wie im Original.
     bool drawGrid = false;
+    bool drawRulers = false;
+    bool drawMinorGrid = true; // outdoor environments only
+    int gridBase = 0;         // 0 follows world-scale default
+    int gridMajorFeetSetting = 0;
+    int gridSubdivision() const { return gridBase == 8 || gridBase == 10 ? gridBase : (worldScale == 10 ? 10 : 8); }
+    int gridMajorFeet() const { return gridMajorFeetSetting > 0 ? gridMajorFeetSetting : gridSubdivision(); }
     // Zeichenreihenfolge wie das alte EffectsEd (spaeteres Segment oben) statt
     // wie das Spiel (GL_ONE GL_ONE immer zuletzt, SS_BLEND1). Voreinstellung
     // an — Wunsch des Anwenders, 07.10.2026: es soll aussehen wie im alten.

@@ -31,6 +31,34 @@ namespace efx::gui {
 using i18n::Str;
 using i18n::tr;
 
+void App::drawGridSettingsDialog() {
+    const std::string title=std::string(tr(Str::ViewGridSettings))+"###gridSettings";
+    if(showGridSettings_) { ImGui::OpenPopup(title.c_str()); showGridSettings_=false; }
+    if(!ImGui::BeginPopupModal(title.c_str(),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) return;
+    if(ImGui::RadioButton("Base 8",gridDraftBase_==8)) { gridDraftBase_=8;gridDraftFeet_=8; }
+    ImGui::SameLine();
+    if(ImGui::RadioButton("Base 10",gridDraftBase_==10)) { gridDraftBase_=10;gridDraftFeet_=10; }
+    const int eight[]={1,2,4,8,16,32,64,128}, ten[]={1,2,5,10,20,50,100,200};
+    const int* values=gridDraftBase_==8?eight:ten;
+    char label[32];std::snprintf(label,sizeof(label),"%d ft",gridDraftFeet_);
+    if(ImGui::BeginCombo(tr(Str::GridMajorFeet),label)) {
+        for(int i=0;i<8;++i) {
+            char v[32];std::snprintf(v,sizeof(v),"%d ft",values[i]);
+            if(ImGui::Selectable(v,gridDraftFeet_==values[i])) gridDraftFeet_=values[i];
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::Checkbox(tr(Str::GridMinorLines),&gridDraftMinor_);
+    if(ImGui::Button(tr(Str::GridApply))) {
+        settings_.gridBase=gridDraftBase_;settings_.gridMajorFeetSetting=gridDraftFeet_;
+        settings_.drawMinorGrid=gridDraftMinor_;gridDirty_=true;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if(ImGui::Button(tr(Str::GridCancel))) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void App::applyStyle(const theme::Theme& t) {
     applyTheme(t, dpiScale_);
 }
@@ -190,6 +218,14 @@ void App::drawMenuBar() {
         hint(Str::HintDrawRoom);
         ImGui::MenuItem(tr(Str::ViewDrawGrid), nullptr, &settings_.drawGrid);
         hint(Str::HintDrawGrid);
+        ImGui::MenuItem(tr(Str::ViewDrawRulers), nullptr, &settings_.drawRulers);
+        if (ImGui::MenuItem(tr(Str::ViewGridSettings), nullptr, false,
+                            settings_.roomStyle == 1 || settings_.roomStyle == 3)) {
+            gridDraftBase_ = settings_.gridSubdivision();
+            gridDraftFeet_ = settings_.gridMajorFeet();
+            gridDraftMinor_ = settings_.drawMinorGrid;
+            showGridSettings_ = true;
+        }
         ImGui::MenuItem(tr(Str::ViewWindVector), nullptr, &settings_.drawWindVector);
         hint(Str::HintWind);
         ImGui::Separator();
@@ -239,8 +275,8 @@ void App::drawMenuBar() {
         if (ImGui::MenuItem(tr(Str::TerrainFit), nullptr, false,
                             settings_.roomStyle == 3 && renderer_ && renderer_->supportsTerrain()))
             fitTerrainPending_ = true;
-        if (ImGui::MenuItem(tr(Str::DialogSun))) showSunDialog_ = true;
-        if (ImGui::MenuItem(tr(Str::DialogWind))) showWindDialog_ = true;
+        if (ImGui::MenuItem((std::string(tr(Str::DialogSun))+"...").c_str())) showSunDialog_ = true;
+        if (ImGui::MenuItem((std::string(tr(Str::DialogWind))+"...").c_str())) showWindDialog_ = true;
         ImGui::Separator();
         if (ImGui::BeginMenu(tr(Str::ViewRenderOptions))) {
             // Drei unabhaengige Schalter wie im Original; Overdraw sperrt die
@@ -1287,10 +1323,12 @@ void App::drawStatusBar() {
                   static_cast<double>(ImGui::GetIO().Framerate));
     if (!startTabActive_ && settings_.drawGrid && settings_.roomStyle != 2 &&
         !settings_.effectOverdraw) {
-        char gridStatus[96];
-        std::snprintf(gridStatus, sizeof(gridStatus), tr(Str::StatusGridSpacing),
-                      std::ldexp(static_cast<double>(settings_.worldScale), gridLevel_),
-                      std::ldexp(1.0, gridLevel_));
+        char gridStatus[160];
+        const double major=gridIntervals_.major, minor=gridIntervals_.minor;
+        if(minor>0) std::snprintf(gridStatus,sizeof(gridStatus),tr(Str::StatusGridBoth),
+            major,major/settings_.worldScale,minor,minor/settings_.worldScale);
+        else std::snprintf(gridStatus,sizeof(gridStatus),tr(Str::StatusGridMajorOnly),
+            major,major/settings_.worldScale);
         const std::string combined = std::string(gridStatus) + "   " + counters;
         std::snprintf(counters, sizeof(counters), "%s", combined.c_str());
     }

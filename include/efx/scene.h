@@ -72,10 +72,11 @@ struct LineSet {
 // Vorher: 32 x 48 x 20 Fuss, mit dem Massstab skaliert, Ursprung auf dem
 // Boden. Geschaetzt, nicht gemessen; der Bildeindruck war ein anderer.
 struct RoomSize {
-    float halfX = 100.0f;
-    float halfY = 140.0f;
+    // Revised enclosed preview room; ground extents remain independent.
+    float halfX = 120.0f;
+    float halfY = 160.0f;
     float floorZ = -20.0f;
-    float ceilingZ = 60.0f;
+    float ceilingZ = 140.0f;
     // Ohne Raum (Draw Room aus): eine grosse Bodenflaeche auf Bodenhoehe.
     float groundHalfX = 400.0f;
     float groundHalfY = 600.0f;
@@ -193,6 +194,13 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
 // Diagonale (wie GL_QUADS im Original).
 void appendWireEdges(const Mesh& mesh, std::vector<Vertex>& out);
 
+// Major and minor intervals in game units; minor == 0 hides subdivisions.
+struct GridIntervals { float major = 0, minor = 0; };
+GridIntervals roomGridIntervals(float pixelsPerUnit, float previousMinor = 5);
+GridIntervals outdoorGridIntervals(float major, int base, bool minors,
+                                   float pixelsPerUnit, GridIntervals previous = {});
+LineSet buildReferenceGrid(const RoomSize& size, GridIntervals intervals,
+                           uint32_t minor, uint32_t major, uint32_t zero, bool walls);
 int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous);
 LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
                   uint32_t majorColour, bool walls = false, int level = 0);

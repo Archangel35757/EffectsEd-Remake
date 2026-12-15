@@ -3506,12 +3506,12 @@ void testScene() {
         minY = std::min(minY, v.pos[1]);
         maxY = std::max(maxY, v.pos[1]);
     }
-    check(std::fabs(minX + 100.0f) < 0.01f && std::fabs(maxX - 100.0f) < 0.01f,
-          "Breite wie im Original: x -100..100");
-    check(std::fabs(minY + 140.0f) < 0.01f && std::fabs(maxY - 140.0f) < 0.01f,
-          "Tiefe wie im Original: y -140..140");
+    check(std::fabs(minX + 120.0f) < 0.01f && std::fabs(maxX - 120.0f) < 0.01f,
+          "Revised room width: x -120..120");
+    check(std::fabs(minY + 160.0f) < 0.01f && std::fabs(maxY - 160.0f) < 0.01f,
+          "Revised room depth: y -160..160");
     check(std::fabs(minZ + 20.0f) < 0.01f, "Boden wie im Original bei z = -20");
-    check(std::fabs(maxZ - 60.0f) < 0.01f, "Decke wie im Original bei z = 60");
+    check(std::fabs(maxZ - 140.0f) < 0.01f, "Revised ceiling z = 140");
     // Der Raum haengt nicht vom Weltmassstab ab (das Original verschiebt nur
     // die Kamera).
     {
@@ -3601,6 +3601,38 @@ void testScene() {
             }
             check(aligned && cardinalOnly,"adaptive grid alignment and cardinal colour");
         }
+    }
+    // Fixed enclosed reference lattice; all intervals divide every boundary.
+    const auto zero = rgba(180,180,180);
+    for (float step : {0.0f, 10.0f, 5.0f, 2.0f, 1.0f}) {
+        const auto fixed = buildReferenceGrid(size, {20,step}, minor,major,zero,true);
+        const int cell = step > 0 ? static_cast<int>(step) : 20;
+        const int count = 4 * (240/cell+1 + 320/cell+1 + 160/cell+1);
+        check(fixed.vertices.size() == static_cast<size_t>(count*2),
+              "room grid covers six faces with complete cells");
+        bool colors = true;
+        for (size_t k = 0; k+1 < fixed.vertices.size(); k+=2) {
+            const auto& a = fixed.vertices[k]; const auto& b = fixed.vertices[k+1];
+            colors &= a.colour == b.colour &&
+                (a.colour == zero || a.colour == major || a.colour == minor);
+        }
+        check(colors, "room grid has neutral colour classes");
+    }
+    check(roomGridIntervals(0.1f).minor == 0 && roomGridIntervals(1,5).minor == 10 &&
+          roomGridIntervals(2,5).minor == 5 && roomGridIntervals(6,5).minor == 2 &&
+          roomGridIntervals(12,2).minor == 1 && roomGridIntervals(100,1).major == 20,
+          "fixed major and adaptive minor room intervals");
+    check(outdoorGridIntervals(100,10,true,2).minor == 10 &&
+          outdoorGridIntervals(128,8,false,2).minor == 0 &&
+          outdoorGridIntervals(100,10,true,0.01f).major > 100,
+          "outdoor grid settings and adaptive major");
+    {
+        efx::layout::Settings g;
+        g.gridBase = 8; g.gridMajorFeetSetting = 16;
+        g.drawRulers = true; g.drawMinorGrid = false;
+        const auto restored = efx::layout::Settings::fromIni(g.toIni());
+        check(restored.gridSubdivision() == 8 && restored.gridMajorFeet() == 16 &&
+              restored.drawRulers && !restored.drawMinorGrid, "grid/ruler preferences round trip");
     }
     check(adaptiveGridLevel(10,1,0)==0,"grid base at ten pixels");
     check(adaptiveGridLevel(10,0.3f,0)==2,"grid coarsens with zoom");
@@ -3976,15 +4008,15 @@ void testSpawnOrigin() {
     check(origin.resolve(room, worldScale).z == -19.0f, "auf dem Boden: z = -19 wie im Original");
 
     origin.mode = OriginMode::OnCeiling;
-    check(origin.resolve(room, worldScale).z == 59.0f, "an der Decke: z = 59 wie im Original");
+    check(origin.resolve(room, worldScale).z == 139.0f, "Revised ceiling spawn z = 139");
 
     origin.mode = OriginMode::RoomCentre;
-    check(origin.resolve(room, worldScale).z == 20.0f, "Raummitte: z = 20 wie im Original");
+    check(origin.resolve(room, worldScale).z == 60.0f, "Revised room centre z = 60");
 
     origin.mode = OriginMode::OnWall;
     const auto wall = origin.resolve(room, worldScale);
-    check(wall.x == -99.0f && wall.y == 0.0f && wall.z == 20.0f,
-          "an der Wand: -99/0/20 wie im Original");
+    check(wall.x == -119.0f && wall.y == 0.0f && wall.z == 60.0f,
+          "Revised wall spawn -119/0/60");
 
     origin.mode = OriginMode::Custom;
     origin.custom = {12.0f, -34.0f, 56.0f};
@@ -3994,8 +4026,8 @@ void testSpawnOrigin() {
 
     // Der Raum haengt nicht vom Massstab ab, die Lagen also auch nicht.
     origin.mode = OriginMode::OnCeiling;
-    check(origin.resolve(room, 64.0f).z == 59.0f, "an der Decke auch bei 64 Einheiten je Fuss");
-    check(origin.resolve(room, 0.0f).z == 59.0f, "und bei Massstab null");
+    check(origin.resolve(room, 64.0f).z == 139.0f, "an der Decke auch bei 64 Einheiten je Fuss");
+    check(origin.resolve(room, 0.0f).z == 139.0f, "und bei Massstab null");
 }
 
 void testFields() {

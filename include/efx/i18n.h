@@ -714,6 +714,14 @@ enum class Str {
     ViewToolbars,
     ViewDiagnostics,
     StatusGridSpacing,
+    ViewDrawRulers,
+    ViewGridSettings,
+    GridMajorFeet,
+    GridMinorLines,
+    GridApply,
+    GridCancel,
+    StatusGridBoth,
+    StatusGridMajorOnly,
     Count,
 };
 

@@ -85,6 +85,10 @@ std::string Settings::toIni() const {
     out << "drawAxes=" << (drawAxes ? 1 : 0) << "\n";
     out << "drawRoom=" << (drawRoom ? 1 : 0) << "\n";
     out << "drawGrid=" << (drawGrid ? 1 : 0) << "\n";
+    out << "drawRulers=" << (drawRulers ? 1 : 0) << "\n";
+    out << "drawMinorGrid=" << (drawMinorGrid ? 1 : 0) << "\n";
+    out << "gridBase=" << gridBase << "\n";
+    out << "gridMajorFeet=" << gridMajorFeetSetting << "\n";
     out << "legacyDrawOrder=" << (legacyDrawOrder ? 1 : 0) << "\n";
     out << "drawWindVector=" << (drawWindVector ? 1 : 0) << "\n";
     out << "playSounds=" << (playSounds ? 1 : 0) << "\n";
@@ -189,6 +193,10 @@ Settings Settings::fromIni(const std::string& text) {
         else if (key == "drawAxes") s.drawAxes = toBool();
         else if (key == "drawRoom") s.drawRoom = toBool();
         else if (key == "drawGrid") s.drawGrid = toBool();
+        else if (key == "drawRulers") s.drawRulers = toBool();
+        else if (key == "drawMinorGrid") s.drawMinorGrid = toBool();
+        else if (key == "gridBase") s.gridBase = toInt();
+        else if (key == "gridMajorFeet") s.gridMajorFeetSetting = toInt();
         else if (key == "legacyDrawOrder") s.legacyDrawOrder = toBool();
         // Alter Name derselben Sache — Einstellungsdateien von frueher
         // sollen weiter gelten.
@@ -295,6 +303,14 @@ Settings Settings::fromIni(const std::string& text) {
     s.split.listFraction = std::clamp(s.split.listFraction, 0.05f, 0.8f);
     if (!(s.timeScale > 0.0f && s.timeScale <= 100.0f)) s.timeScale = 1.0f;
     if (s.worldScale != 8.0f && s.worldScale != 10.0f && s.worldScale != 16.0f) s.worldScale = 10.0f;
+    if (s.gridBase != 8 && s.gridBase != 10) s.gridBase = 0;
+    {
+        const int eight[] = {1,2,4,8,16,32,64,128};
+        const int ten[] = {1,2,5,10,20,50,100,200};
+        const int* values = s.gridSubdivision() == 8 ? eight : ten;
+        if (std::find(values, values + 8, s.gridMajorFeetSetting) == values + 8)
+            s.gridMajorFeetSetting = 0;
+    }
     if (s.orientation < 0 || s.orientation > 5) s.orientation = 0;
     if (s.roomTexture < 0 || s.roomTexture > 3) s.roomTexture = 0;
     s.updateRenderMode();

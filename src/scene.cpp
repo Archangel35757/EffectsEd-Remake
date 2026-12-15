@@ -178,12 +178,48 @@ int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous) {
     return level;
 }
 
-LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
-                  uint32_t majorColour, bool walls, int level) {
+GridIntervals roomGridIntervals(float pixelsPerUnit, float previousMinor) {
+    const float steps[] = {1, 2, 5, 10, 0};
+    int i = 2;
+    for (int k = 0; k < 5; ++k) if (steps[k] == previousMinor) i = k;
+    if (!(pixelsPerUnit > 0) || !std::isfinite(pixelsPerUnit)) return {20, 0};
+    while (i < 4 && steps[i] * pixelsPerUnit < 8) ++i;
+    while (i > 0 && steps[i-1] * pixelsPerUnit >= 12) --i;
+    return {20, steps[i]};
+}
+
+GridIntervals outdoorGridIntervals(float major, int base, bool minors,
+                                   float pixelsPerUnit, GridIntervals previous) {
+    if (!(major > 0) || !std::isfinite(major) ||
+        !(pixelsPerUnit > 0) || !std::isfinite(pixelsPerUnit)) return {};
+    base = base == 8 ? 8 : 10;
+    // Integer multiples preserve the artist's origin-anchored major lattice.
+    float visible = major;
+    if (previous.major >= major && previous.major <= major * 65536 &&
+        std::isfinite(previous.major)) {
+        const float ratio = previous.major / major;
+        if (std::fabs(ratio - std::round(ratio)) < 0.001f)
+            visible = previous.major;
+    }
+    while (visible * pixelsPerUnit < 3 && visible < major * 65536) visible *= 2;
+    while (visible > major && visible * 0.5f >= major &&
+           visible * 0.5f * pixelsPerUnit >= 5) visible *= 0.5f;
+    if (!minors || visible > major) return {visible, 0};
+    const float steps[] = {major / base, major / (base == 8 ? 4 : 5),
+                           major / 2, 0};
+    int i = 0;
+    for (int k = 0; k < 4; ++k) if (steps[k] == previous.minor) i = k;
+    while (i < 3 && steps[i] * pixelsPerUnit < 8) ++i;
+    while (i > 0 && steps[i-1] * pixelsPerUnit >= 12) --i;
+    return {visible, steps[i]};
+}
+
+LineSet buildReferenceGrid(const RoomSize& size, GridIntervals intervals,
+                           uint32_t colour, uint32_t majorColour, uint32_t zeroColour, bool walls) {
     LineSet lines;
-    if (!(worldScale > 0) || !std::isfinite(worldScale)) return lines;
-    level = level < -3 ? -3 : (level > 7 ? 7 : level);
-    const float cell = std::ldexp(worldScale, level);
+    if (!(intervals.major > 0) || !std::isfinite(intervals.major)) return lines;
+    const float cell = intervals.minor > 0 ? intervals.minor : intervals.major;
+    if (!(cell > 0) || !std::isfinite(cell)) return lines;
     const float hx = walls ? size.halfX : size.groundHalfX;
     const float hy = walls ? size.halfY : size.groundHalfY;
     // Ein Hauch ueber den Flaechen, sonst streiten Linie und Flaeche um
@@ -193,7 +229,9 @@ LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
     const float z1 = size.ceilingZ - lift;
 
     const auto lineColour = [&](float coordinate) {
-        return coordinate == 0.0f ? majorColour : colour;
+        if (coordinate == 0.0f) return zeroColour;
+        const float q = coordinate / intervals.major;
+        return std::fabs(q - std::round(q)) < 0.0001f ? majorColour : colour;
     };
     const auto positions = [&](float lo, float hi) {
         std::vector<float> out;
@@ -202,6 +240,7 @@ LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
             return out;
         const int first = static_cast<int>(std::ceil(lo / cell));
         const int last = static_cast<int>(std::floor(hi / cell));
+        if (last - first > 200000) return out;
         for (int i = first; i <= last; ++i) out.push_back(static_cast<float>(i) * cell);
         return out;
     };
@@ -229,6 +268,15 @@ LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
         for (float z : zs) addLine(lines, {wx, -hy, z}, {wx, hy, z}, lineColour(z));
     }
     return lines;
+}
+
+// Preserve the former one-level API for existing callers and fixtures.
+LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
+                  uint32_t majorColour, bool walls, int level) {
+    if (!(worldScale > 0) || !std::isfinite(worldScale)) return {};
+    level = level < -3 ? -3 : (level > 7 ? 7 : level);
+    const float cell = std::ldexp(worldScale, level);
+    return buildReferenceGrid(size, {cell, 0}, colour, colour, majorColour, walls);
 }
 
 LineSet buildAxes(float lengthUnits, uint32_t x, uint32_t y, uint32_t z) {

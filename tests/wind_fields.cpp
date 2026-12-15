@@ -115,5 +115,23 @@ int main() {
     system.play(effect,123,{}, {},{}, {},false,{}, {},&global,1);
     if(system.live().empty())++failures;
     else near(system.live()[0].positionAt(1000).x,0,"wind flag required");
+    // Graphical controls use the same world geometry as field evaluation.
+    Zone box=Zone::local(Vec(-10,-20,0),Vec(10,20,30),Vec(0,100,0));
+    const auto handles=efx::scene::windZoneHandles(box);
+    if(handles.size()!=7)++failures;
+    else {near(handles[0].point.z,15,"box center");near(handles[1].point.x,-10,"box min face");}
+    efx::scene::resizeWindZone(box,1,100);
+    near(box.minimum.x,9,"box bounds cannot invert");
+    Zone tube=Zone::cylindrical(c);tube.cylinder.axis=Vec(1,0,0);
+    const auto ch=efx::scene::windZoneHandles(tube);
+    if(ch.size()!=6)++failures;
+    else near(ch[1].point.x,c.height,"rotated cylinder end handle");
+    efx::scene::resizeWindZone(tube,8,-1000);
+    near(tube.cylinder.radius,1,"minimum radius");
+    if(tube.cylinder.core>=tube.cylinder.radius)++failures;
+    float param=0;
+    if(!efx::scene::windAxisParameter({{5,-10,0},{0,1,0}},{0,0,0},{1,0,0},param))++failures;
+    else near(param,5,"axis picking");
+    if(efx::scene::windAxisParameter({{0,0,0},{1,0,0}},{0,0,0},{1,0,0},param))++failures;
     return failures?1:0;
 }

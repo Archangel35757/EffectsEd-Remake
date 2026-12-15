@@ -245,7 +245,15 @@ private:
     float phase_, accumulator_;
     bool initialized_;
 };
-LineSet buildWindZoneLines(const wind::Zone& zone, bool vectors, uint32_t colour);
+LineSet buildWindZoneLines(const wind::Zone& zone, bool vectors, uint32_t colour, bool bounds=true);
+// World-space handles shared by rendering and picking. AABB face IDs 1-6
+// correspond to min/max X,Y,Z; cylinder IDs 7/8 are height/radius.
+struct WindHandle { camera::Vec3 point, axis; int kind; };
+std::vector<WindHandle> windZoneHandles(const wind::Zone& zone);
+LineSet buildWindHandles(const wind::Zone& zone,float size,uint32_t colour);
+bool resizeWindZone(wind::Zone& zone,int handle,float delta);
+bool windAxisParameter(const camera::Ray& ray,const camera::Vec3& anchor,
+                       const camera::Vec3& axis,float& t);
 
 LineSet buildWindFlag(const camera::Vec3& baseDirection, float lengthUnits,
                       float seconds, float strength, uint32_t poleColour,

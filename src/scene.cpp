@@ -341,7 +341,7 @@ LineSet WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
     return lines;
 }
 
-LineSet buildWindZoneLines(const wind::Zone& z,bool vectors,uint32_t colour) {
+LineSet buildWindZoneLines(const wind::Zone& z,bool vectors,uint32_t colour,bool bounds) {
     LineSet lines;
     auto cv=[](const wind::Vec& p){return camera::Vec3{p.x,p.y,p.z};};
     auto arrow=[&](const camera::Vec3& p){
@@ -355,7 +355,7 @@ LineSet buildWindZoneLines(const wind::Zone& z,bool vectors,uint32_t colour) {
     };
     if(z.mode==wind::LocalConstant) {
         camera::Vec3 p[8]; for(int i=0;i<8;++i)p[i]={i&1?z.maximum.x:z.minimum.x,i&2?z.maximum.y:z.minimum.y,i&4?z.maximum.z:z.minimum.z};
-        for(int i=0;i<8;++i)for(int bit=1;bit<=4;bit*=2)if(!(i&bit))addLine(lines,p[i],p[i|bit],colour);
+        if(bounds)for(int i=0;i<8;++i)for(int bit=1;bit<=4;bit*=2)if(!(i&bit))addLine(lines,p[i],p[i|bit],colour);
         if(vectors)for(int x=1;x<=3;++x)for(int y=1;y<=3;++y)for(int h=1;h<=3;++h)
             arrow({z.minimum.x+(z.maximum.x-z.minimum.x)*x/4,z.minimum.y+(z.maximum.y-z.minimum.y)*y/4,z.minimum.z+(z.maximum.z-z.minimum.z)*h/4});
     } else if(z.mode==wind::LocalCylinder) {
@@ -366,14 +366,76 @@ LineSet buildWindZoneLines(const wind::Zone& z,bool vectors,uint32_t colour) {
         auto point=[&](float r,float h,float t){return origin+a*h+(u*std::cos(t)+v*std::sin(t))*r;};
         for(int i=0;i<32;++i) {
             const float t=i*6.2831853f/32, next=(i+1)*6.2831853f/32;
-            for(float h: {0.0f,c.height})addLine(lines,point(c.radius,h,t),point(c.radius,h,next),colour);
-            if(i%8==0)addLine(lines,point(c.radius,0,t),point(c.radius,c.height,t),colour);
+            if(bounds)for(float h: {0.0f,c.height})addLine(lines,point(c.radius,h,t),point(c.radius,h,next),colour);
+            if(bounds&&i%8==0)addLine(lines,point(c.radius,0,t),point(c.radius,c.height,t),colour);
             if(vectors && i%4==0)for(int h=1;h<=3;++h)for(int r=1;r<=2;++r)arrow(point(c.radius*r/3,c.height*h/4,t));
         }
     }
     return lines;
 }
 
+std::vector<WindHandle> windZoneHandles(const wind::Zone& z) {
+    std::vector<WindHandle> handles;
+    auto cv=[](const wind::Vec& p){return camera::Vec3{p.x,p.y,p.z};};
+    if(z.mode==wind::LocalConstant) {
+        const auto lo=cv(z.minimum),hi=cv(z.maximum),mid=(lo+hi)*0.5f;
+        handles.push_back({mid,{},0});
+        handles.push_back({{lo.x,mid.y,mid.z},{1,0,0},1});
+        handles.push_back({{hi.x,mid.y,mid.z},{1,0,0},2});
+        handles.push_back({{mid.x,lo.y,mid.z},{0,1,0},3});
+        handles.push_back({{mid.x,hi.y,mid.z},{0,1,0},4});
+        handles.push_back({{mid.x,mid.y,lo.z},{0,0,1},5});
+        handles.push_back({{mid.x,mid.y,hi.z},{0,0,1},6});
+    } else if(z.mode==wind::LocalCylinder) {
+        const auto& c=z.cylinder;
+        const auto a=camera::normalise(cv(c.axis)),base=cv(c.origin);
+        if(camera::length(a)<1e-5f)return handles;
+        auto u=camera::cross(a,{0,0,1});
+        if(camera::length(u)<1e-5f)u=camera::cross(a,{0,1,0});
+        u=camera::normalise(u);const auto v=camera::cross(a,u);
+        const auto mid=base+a*(c.height*0.5f);
+        handles.push_back({mid,{},0});
+        handles.push_back({base+a*c.height,a,7});
+        for(const auto& r:{u,u*(-1),v,v*(-1)})
+            handles.push_back({mid+r*c.radius,r,8});
+    }
+    return handles;
+}
+LineSet buildWindHandles(const wind::Zone& zone,float size,uint32_t colour) {
+    LineSet lines;
+    for(const auto& handle:windZoneHandles(zone)) {
+        const float r=handle.kind==0?size*1.5f:size;
+        for(const camera::Vec3 axis: {camera::Vec3{r,0,0},camera::Vec3{0,r,0},camera::Vec3{0,0,r}})
+            addLine(lines,handle.point-axis,handle.point+axis,colour);
+    }
+    return lines;
+}
+bool resizeWindZone(wind::Zone& z,int handle,float delta) {
+    if(!std::isfinite(delta))return false;
+    delta=std::clamp(delta,-65536.0f,65536.0f);
+    if(z.mode==wind::LocalConstant&&handle>=1&&handle<=6) {
+        float* lo[]={&z.minimum.x,&z.minimum.y,&z.minimum.z};
+        float* hi[]={&z.maximum.x,&z.maximum.y,&z.maximum.z};
+        const int axis=(handle-1)/2;
+        if(handle%2)*lo[axis]=std::min(*lo[axis]+delta,*hi[axis]-1);
+        else *hi[axis]=std::max(*hi[axis]+delta,*lo[axis]+1);
+    } else if(z.mode==wind::LocalCylinder&&handle==7) {
+        z.cylinder.height=std::clamp(z.cylinder.height+delta,1.0f,65536.0f);
+    } else if(z.mode==wind::LocalCylinder&&handle==8){
+        auto& c=z.cylinder;c.radius=std::clamp(c.radius+delta,1.0f,65536.0f);
+        c.core=std::clamp(c.core,0.01f,c.radius*.999f);
+        c.hub=std::min(c.hub,c.radius*.999f);c.edge=std::min(c.edge,c.radius);
+    } else return false;
+    return true;
+}
+bool windAxisParameter(const camera::Ray& ray,const camera::Vec3& anchor,
+                       const camera::Vec3& axis,float& t) {
+    const float d=camera::dot(ray.direction,axis),denom=1-d*d;
+    if(denom<0.0025f)return false;
+    const auto w=ray.origin-anchor;
+    t=(camera::dot(w,axis)-d*camera::dot(w,ray.direction))/denom;
+    return std::isfinite(t);
+}
 camera::Vec3 windDirectionAt(const camera::Vec3& baseDirection, float seconds,
                              float strength) {
     const camera::Vec3 base = camera::normalise(baseDirection);

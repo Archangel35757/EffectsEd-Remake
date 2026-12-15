@@ -894,6 +894,8 @@ void App::drawWindDialog() {
     ImGui::Separator();
     ImGui::Checkbox(tr(Str::ViewWindVector),&settings_.drawWindVector);
     ImGui::Checkbox("Draw Wind Zones",&settings_.drawWindZones);
+    if(ImGui::Checkbox("Edit Wind Zones",&editWindZones_)&&editWindZones_)settings_.drawWindZones=true;
+    if(editWindZones_)ImGui::TextDisabled("Close dialog; drag center (XY), Shift-center (Z), or size handles.");
     ImGui::Checkbox("Draw Airflow Vectors",&settings_.drawAirflowVectors);
     if(ImGui::Checkbox("Freeze Wind",&settings_.freezeWind))windPreviewRefresh_=true;
     if(ImGui::Checkbox("Apply Wind to Effects (preview extension)",&settings_.applyWindToEffects))windPreviewRefresh_=true;

@@ -302,7 +302,7 @@ void App::handleViewportInput(float width, float height) {
     // Wird gerade die Fahne verschoben, bleibt die Kamera stehen. Sonst
     // dreht sich das Bild, waehrend man zieht, und die Fahne rutscht einem
     // unter der Maus weg.
-    if (draggingFlag_) return;
+    if (draggingFlag_ || windDragZone_>=0) return;
 
     // Belegung aus Ravens Anleitung. Die Reihenfolge der Abfragen ist wichtig:
     // Alt und Z aendern die Bedeutung der linken Taste, muessen also zuerst
@@ -620,7 +620,7 @@ void App::updateFlagDrag(float width, float height) {
     // Der Strahl von der Maus in die Welt und sein Schnitt mit dem Boden —
     // beides steht seit dieser Runde in efx::camera und ist dort geprueft.
     // Hier bleibt nur die Bedienung.
-    if (!settings_.drawWindVector) {
+    if (!settings_.drawWindVector || editWindZones_) {
         flagHovered_ = false;
         draggingFlag_ = false;
         return;
@@ -671,6 +671,67 @@ void App::updateFlagDrag(float width, float height) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
     }
+}
+
+void App::updateWindZoneDrag(float width,float height) {
+    auto& zones=settings_.localWind;
+    const auto finish=[&](){
+        if(windDragChanged_&&settings_.applyWindToEffects)previewDirty_=true;
+        windDragChanged_=false;windDragZone_=windDragHandle_=-1;
+    };
+    if(!editWindZones_||!settings_.drawWindZones||zones.empty()) {finish();return;}
+    if(windDragZone_>=0&&(!ImGui::IsMouseDown(ImGuiMouseButton_Left)||windDragZone_>=int(zones.size()))) {finish();return;}
+    const auto& io=ImGui::GetIO();
+    const ImVec2 pos=ImGui::GetItemRectMin(),mouse=io.MousePos;
+    const auto ray=camera::rayThroughPixel(camera_.viewMatrix(),
+        camera_.projectionMatrix(width/std::max(1.0f,height),zeroToOneDepth_),
+        mouse.x-pos.x,mouse.y-pos.y,width,height);
+    if(windDragZone_<0) {
+        if(!ImGui::IsItemHovered()||io.KeyAlt||ImGui::IsKeyDown(ImGuiKey_Z))return;
+        int index=-1;scene::WindHandle hit{};float best=1;
+        for(int i=0;i<int(zones.size());++i) {
+            if(!zones[i].enabled)continue;
+            for(const auto& h:scene::windZoneHandles(zones[i].zone)) {
+                const float depth=camera::dot(h.point-ray.origin,ray.direction);
+                if(depth<=0)continue;
+                const float radius=std::max(1.5f,depth*0.018f);
+                const float score=camera::distanceToRay(ray,h.point)/radius;
+                if(score<best){best=score;index=i;hit=h;}
+            }
+        }
+        if(index<0)return;
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if(!ImGui::IsMouseClicked(ImGuiMouseButton_Left))return;
+        selectedWindZone_=index;
+        windDragAnchor_=hit.point;
+        windDragVertical_=hit.kind==0&&io.KeyShift;
+        windDragAxis_=windDragVertical_?camera::Vec3{0,0,1}:hit.axis;
+        if(hit.kind!=0||windDragVertical_) {
+            if(!scene::windAxisParameter(ray,windDragAnchor_,windDragAxis_,windDragAxisStart_))return;
+        } else if(!camera::intersectGroundPlane(ray,hit.point.z,windDragPlanePoint_))return;
+        windDragOriginal_=zones[index].zone;windDragZone_=index;windDragHandle_=hit.kind;
+    }
+    if(io.MouseDelta.x==0&&io.MouseDelta.y==0)return;
+    auto z=windDragOriginal_;
+    float delta=0;
+    if(windDragHandle_!=0||windDragVertical_) {
+        float at=0;if(!scene::windAxisParameter(ray,windDragAnchor_,windDragAxis_,at))return;
+        delta=std::clamp(at-windDragAxisStart_,-65536.0f,65536.0f);
+    }
+    if(windDragHandle_==0) {
+        camera::Vec3 shift;
+        if(windDragVertical_)shift={0,0,delta};
+        else {
+            camera::Vec3 at;if(!camera::intersectGroundPlane(ray,windDragAnchor_.z,at))return;
+            shift=at-windDragPlanePoint_;
+        }
+        shift.x=std::clamp(shift.x,-65536.0f,65536.0f);shift.y=std::clamp(shift.y,-65536.0f,65536.0f);
+        auto move=[&](wind::Vec& p){p.x+=shift.x;p.y+=shift.y;p.z+=shift.z;};
+        if(z.mode==wind::LocalCylinder)move(z.cylinder.origin);
+        else{move(z.minimum);move(z.maximum);}
+    } else if(!scene::resizeWindZone(z,windDragHandle_,delta))return;
+    zones[windDragZone_].zone=z;windFieldDirty_=true;windDragChanged_=true;
+    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 }
 
 particles::System::ShaderLookup App::particleShaderLookup() const {
@@ -1201,10 +1262,18 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
 
 
     if(settings_.drawWindZones || settings_.drawAirflowVectors) {
-        for(int i=0;i<windField_.count();++i) {
-            const auto& z=windField_.zone(i); if(!z.localZone())continue;
-            const auto lines=scene::buildWindZoneLines(z,settings_.drawAirflowVectors,0xffd49b53u);
+        int fieldIndex=0;for(bool on:settings_.windEnabled)if(on)++fieldIndex;
+        for(int i=0;i<int(settings_.localWind.size());++i) {
+            if(!settings_.localWind[i].enabled)continue;
+            if(fieldIndex>=windField_.count())break;
+            const auto& z=windField_.zone(fieldIndex++);
+            const bool selected=editWindZones_&&selectedWindZone_==i;
+            const auto lines=scene::buildWindZoneLines(z,settings_.drawAirflowVectors,selected?0xff50bdffu:0xffd49b53u,settings_.drawWindZones);
             if(!lines.vertices.empty())renderer->drawLines(reinterpret_cast<const render::Vertex*>(lines.vertices.data()),static_cast<int>(lines.vertices.size()),1.0f);
+            if(editWindZones_&&settings_.drawWindZones){
+                const auto handles=scene::buildWindHandles(z,3.0f,selected?0xff50bdffu:0xffe0e0e0u);
+                if(!handles.vertices.empty())renderer->drawLines(reinterpret_cast<const render::Vertex*>(handles.vertices.data()),static_cast<int>(handles.vertices.size()),1.0f);
+            }
         }
     }
     if (settings_.drawWindVector) {
@@ -1348,6 +1417,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         // Beides muss NACH ImGui::Image stehen — IsItemHovered() und
         // GetItemRectMin() beziehen sich auf das zuletzt eingereichte
         // Element. Vorher gefragt, antworten sie ueber irgendetwas anderes.
+        updateWindZoneDrag(innerW,innerH);
         updateFlagDrag(innerW, innerH);
         handleViewportInput(innerW, innerH);
     } else {

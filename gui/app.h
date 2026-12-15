@@ -656,6 +656,13 @@ private:
     bool windPreviewRefresh_ = false;
     bool windFieldDirty_ = true;
     int selectedWindZone_ = 0;
+    bool editWindZones_ = false;
+    int windDragZone_ = -1, windDragHandle_ = -1;
+    camera::Vec3 windDragAnchor_, windDragAxis_, windDragPlanePoint_;
+    wind::Zone windDragOriginal_;
+    float windDragAxisStart_ = 0;
+    bool windDragVertical_ = false, windDragChanged_ = false;
+    void updateWindZoneDrag(float width,float height);
     bool windLiveGraph_ = false;
     bool windDialogOpen_ = false;
     double windHistoryElapsed_ = 0;

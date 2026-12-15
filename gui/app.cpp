@@ -61,14 +61,6 @@ const Document& App::doc() const {
 }
 
 void App::updateWind(double seconds) {
-    struct Rng : wind::Random {
-        unsigned state=0x8cc5793u;
-        unsigned next(){state^=state<<13;state^=state>>17;state^=state<<5;return state;}
-        float chance() override {return (next()>>8)*(1.0f/16777216.0f);}
-        int integer(int lo,int hi) override {return lo+int(next()%unsigned(hi-lo+1));}
-        float real(float lo,float hi) override {return lo+(hi-lo)*chance();}
-    };
-    static Rng rng;
     if(windFieldDirty_) {
         windField_.clear();
         for(int i=0;i<3;++i)if(settings_.windEnabled[i])windField_.add(settings_.globalWind[i]);
@@ -104,7 +96,7 @@ void App::updateWind(double seconds) {
     double left=std::clamp(seconds,0.0,1.0);
     while(left>1e-9) {
         const double step=std::min(left,0.1-windHistoryElapsed_);
-        windField_.advance(rng,step);
+        windField_.advance(windRandom_,step);
         left-=step; windHistoryElapsed_+=step;
         if(windHistoryElapsed_>=0.1-1e-9) { sample(); windHistoryElapsed_=0; }
     }

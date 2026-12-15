@@ -652,6 +652,8 @@ private:
     bool showWallColourDialog_ = false;
     bool showWindDialog_ = false;
     wind::Field windField_;
+    wind::SeededRandom windRandom_{0x8cc5793u};
+    bool windPreviewRefresh_ = false;
     bool windFieldDirty_ = true;
     int selectedWindZone_ = 0;
     bool windLiveGraph_ = false;

@@ -263,6 +263,9 @@ void App::startPlayback(bool keepSounds) {
     // Dialog eingestellt und angezeigt, aber nie benutzt.
     scheduleBase_ = spawnOrigin_.resolve(roomSize_, settings_.worldScale);
     scheduleActive_ = usesSpawnSchedule();
+    // Snapshot the same field/RNG used by the pennant. Its effect-clock
+    // forecast is deterministic when the artist scrubs or pauses the timeline.
+    updateWind(0);
     doc().particles.play(doc().effect, doc().playbackSeed, doc().segmentEnabled,
                     particles::axisFor(settings_.orientation),
                     [this](const std::string& name) {
@@ -290,7 +293,7 @@ void App::startPlayback(bool keepSounds) {
                         settings_.preRoll && !scheduleActive_,
                     playback_.originAt(0.0f, scheduleBase_),
                     // Die Modelle der Emitter mit `useModel`.
-                    modelLoader());
+                    modelLoader(),settings_.applyWindToEffects?&windField_:nullptr,windRandom_.state());
     // Die Bilder des Effekts anfordern, bevor das erste Bild steht. Ohne das
     // sah der erste Durchlauf falsch aus und erst der zweite richtig.
     prefetchTextures(doc().effect);

@@ -895,13 +895,19 @@ void App::drawWindDialog() {
     ImGui::Checkbox(tr(Str::ViewWindVector),&settings_.drawWindVector);
     ImGui::Checkbox("Draw Wind Zones",&settings_.drawWindZones);
     ImGui::Checkbox("Draw Airflow Vectors",&settings_.drawAirflowVectors);
-    ImGui::Checkbox("Freeze Wind",&settings_.freezeWind);
+    if(ImGui::Checkbox("Freeze Wind",&settings_.freezeWind))windPreviewRefresh_=true;
+    if(ImGui::Checkbox("Apply Wind to Effects (preview extension)",&settings_.applyWindToEffects))windPreviewRefresh_=true;
+    ImGui::TextDisabled("Particle forecast starts from the current field when playback is planned.");
+    if(doc().particles.windPreviewLimited())ImGui::TextColored({1,.55f,.25f,1},"Wind preview planning limit reached.");
     shared::dragFloat3Finite("Pennant Position",settings_.windFlagPos,1,-65536,65536,"%.1f");
     if(ImGui::Button("Reset Pennant Position"))for(float& v:settings_.windFlagPos)v=0;
     shared::dragFloatFinite("Environmental Gravity",&settings_.windGravity,10,-10000,10000,"%.1f");
     ImGui::TextDisabled("Drag pole in XY; Shift-drag changes Z.");
-    if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0))){ImGui::CloseCurrentPopup();windDialogOpen_=false;}
-    if(changed)windFieldDirty_=true;
+    if(changed){windFieldDirty_=true;windPreviewRefresh_=true;}
+    if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0))){
+        ImGui::CloseCurrentPopup();windDialogOpen_=false;
+        if(windPreviewRefresh_){previewDirty_=true;windPreviewRefresh_=false;}
+    }
     ImGui::EndPopup();
 }
 

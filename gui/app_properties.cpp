@@ -952,6 +952,8 @@ void App::drawTab(fields::Tab tab, Primitive& p) {
                 ImGui::EndDisabled();
                 const auto wind=windField_.velocity();
                 ImGui::TextDisabled("Global wind (units/s): %.1f, %.1f, %.1f",wind.x,wind.y,wind.z);
+                ImGui::TextDisabled(settings_.applyWindToEffects?"Wind preview extension enabled":"Wind preview extension disabled");
+                if(doc().particles.windPreviewLimited())ImGui::TextColored({1,.55f,.25f,1},"Wind path planning limit reached");
                 frameEnd(open);
             }
             {

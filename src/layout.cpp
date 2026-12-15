@@ -174,6 +174,7 @@ std::string Settings::toIni() const {
     out << "windSpeed=" << windSpeed << "\n";
     out << "windFlagPos=" << windFlagPos[0] << " " << windFlagPos[1] << " " << windFlagPos[2] << "\n";
     out << "windGravity=" << windGravity << "\n";
+    out << "applyWindToEffects=" << applyWindToEffects << "\n";
     out << "drawWindZones=" << drawWindZones << "\ndrawAirflowVectors=" << drawAirflowVectors << "\nfreezeWind=" << freezeWind << "\n";
     for (int i=0;i<3;++i) { out << "globalWind=" << i << ' ' << windEnabled[i] << ' '; writeZone(out,globalWind[i]); out << '\n'; }
     for (const auto& item:localWind) {
@@ -304,6 +305,7 @@ Settings Settings::fromIni(const std::string& text) {
             parts >> s.windFlagPos[2];
         }
         else if (key == "windGravity") s.windGravity=toFloat();
+        else if (key == "applyWindToEffects") s.applyWindToEffects=toBool();
         else if (key == "drawWindZones") s.drawWindZones=toBool();
         else if (key == "drawAirflowVectors") s.drawAirflowVectors=toBool();
         else if (key == "freezeWind") s.freezeWind=toBool();

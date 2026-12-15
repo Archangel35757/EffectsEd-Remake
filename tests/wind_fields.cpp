@@ -2,6 +2,7 @@
 #include "efx/layout.h"
 #include "efx/scene.h"
 #include "efx/sim.h"
+#include "efx/particles.h"
 #include <cmath>
 #include <cstdio>
 using namespace efx::wind;
@@ -91,5 +92,28 @@ int main() {
     else {near(path.killedMs,500,"wind-driven collision time");near(efx::sim::positionOnPath(path,1000).x,50,"wind-driven collision point");}
     path=efx::sim::buildWindPath({0,0,0},{0,0,0},{0,0,0},0,1000,{},0,false,0,lookup,1);
     if(!path.windLimited)++failures;
+    efx::Effect effect;effect.primitives.push_back(efx::Primitive{});
+    auto& primitive=effect.primitives.back();
+    primitive.type=efx::PrimitiveType::Particle;
+    primitive.life=efx::Range::single(1000);
+    primitive.shaders.push_back("gfx/misc/test");
+    primitive.spawnFlags=efx::kSpawnAffectedByWind;
+    primitive.windModifier=efx::Range::single(50);
+    efx::particles::System system;
+    system.play(effect,123,{}, {},{}, {},false,{}, {},&global,1);
+    if(system.live().empty())++failures;
+    else near(system.live()[0].positionAt(1000).x,50,"particle 50 percent wind");
+    system.play(effect,123);
+    if(system.live().empty())++failures;
+    else near(system.live()[0].positionAt(1000).x,0,"native preview unchanged");
+    primitive.windModifier=efx::Range::single(100);
+    primitive.flags=efx::kFlagApplyPhysics|efx::kFlagKillOnImpact;
+    system.play(effect,123,{}, {},{},planes,false,{}, {},&global,1);
+    if(system.live().empty()||!system.live()[0].path.killed)++failures;
+    else near(system.live()[0].deathMs,500,"particle wind collision lifetime");
+    primitive.spawnFlags=0;
+    system.play(effect,123,{}, {},{}, {},false,{}, {},&global,1);
+    if(system.live().empty())++failures;
+    else near(system.live()[0].positionAt(1000).x,0,"wind flag required");
     return failures?1:0;
 }

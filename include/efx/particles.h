@@ -145,6 +145,7 @@ struct Live {
     // gilt die geschlossene Formel.
     sim::Path path;
     bool hasPath = false;
+    bool windPath = false;
 
     // Nur Emitter mit `useModel`: das Modell, das beim Ausloesen aus der
     // `models`-Liste gewuerfelt wurde (FxScheduler.cpp: `emitterModel =
@@ -437,7 +438,8 @@ public:
               const std::vector<sim::Plane>& planes = {},
               bool buildUpRepeats = false,
               const camera::Vec3& origin = {},
-              ModelLoader models = {});
+              ModelLoader models = {},
+              const wind::Field* environment = nullptr, unsigned windSeed = 1u);
 
     // Den Effekt ZUSAETZLICH ausloesen, ohne den Bestand wegzuwerfen.
     //
@@ -466,6 +468,7 @@ public:
     void clear();
 
     bool playing() const { return playing_; }
+    bool windPreviewLimited() const { return windLimited_ || windForecast_.limited(); }
     int aliveAt(float nowMs) const;
 
     // Erzeugt die Geometrie für den Zeitpunkt.
@@ -563,6 +566,9 @@ public:
 
 private:
     std::vector<Live> live_;
+    wind::Forecast windForecast_;
+    bool windEnabled_ = false, windLimited_ = false;
+    size_t windPathSegments_ = 0;
     bool legacyDrawOrder_ = false;
     // In welcher Reihenfolge die Engine die Shader registriert haette (beim
     // Lesen des Effekts: Segment fuer Segment, Kindeffekte an ihrer Stelle).

@@ -199,10 +199,14 @@ void System::forgetDeadBefore(float nowMs) {
     live_.erase(std::remove_if(live_.begin(), live_.end(),
                                [nowMs](const Live& item) { return item.deathMs < nowMs; }),
                 live_.end());
+    windPathSegments_=0;
+    for(const auto& item:live_)if(item.windPath)windPathSegments_+=item.path.segments.size();
 }
 
 void System::clear() {
     live_.clear();
+    windPathSegments_=0;windLimited_=false;windEnabled_=false;
+    windForecast_.reset(wind::Field(),1);
     durationMs_ = 0.0f;
     playing_ = false;
 }
@@ -367,7 +371,7 @@ void System::play(const Effect& effect, unsigned seed,
                   const std::vector<bool>& enabledMask, const Axis& axis,
                   EffectLoader loader, const std::vector<sim::Plane>& planes,
                   bool buildUpRepeats, const camera::Vec3& origin,
-                  ModelLoader models) {
+                  ModelLoader models,const wind::Field* environment,unsigned windSeed) {
     // clear() und nicht stop().
     //
     // Der Fehler, den das behebt: `stop()` haelt seit der Trennung von
@@ -384,6 +388,8 @@ void System::play(const Effect& effect, unsigned seed,
     // Beim Anwender sah das so aus, als haette das Feuer die zehnfache
     // Dichte des Originals — und genau das war es auch.
     clear();
+    windEnabled_=environment&&environment->count()>0;
+    if(windEnabled_)windForecast_.reset(*environment,windSeed);
     planes_ = planes;
     loader_ = loader;
     models_ = std::move(models);
@@ -939,26 +945,51 @@ void System::playInto(const Effect& effect, sim::Random& random,
         //
         // `flags`, nicht `p.flags`: eine impactfx-Liste schaltet die Physik
         // im Spiel selbst ein (ParseImpactFxStrings setzt FX_APPLY_PHYSICS).
-        if ((flags & kFlagApplyPhysics) != 0 && !planes.empty()) {
-            const float elasticity =
-                p.elasticity.set ? random.pick(p.elasticity) : 0.0f;
-            // Mit useBBox (auch durch min/max) kollidiert eine Box, kein
-            // Punkt — wie CParticle::UpdateOrigin mit mMin/mMax.
-            const bool box = (flags & kFlagUseBBox) != 0 && p.type != PrimitiveType::Electricity;
-            const std::vector<sim::Plane> boxPlanes =
-                box ? sim::planesForBox(planes, camera::Vec3{p.min.min[0], p.min.min[1], p.min.min[2]},
-                                        camera::Vec3{p.max.min[0], p.max.min[1], p.max.min[2]})
-                    : std::vector<sim::Plane>{};
-            item.path = sim::buildPath(item.origin, item.velocity,
-                                       item.acceleration, item.gravity,
-                                       item.deathMs - item.spawnMs, box ? boxPlanes : planes,
-                                       elasticity,
-                                       (flags & kFlagKillOnImpact) != 0);
-            item.hasPath = true;
-            // killOnImpact verkuerzt die Lebensdauer bis zum Aufprall.
-            if (item.path.killed) {
-                item.deathMs = item.spawnMs + item.path.killedMs;
+        const bool physics=(flags&kFlagApplyPhysics)!=0&&!planes.empty();
+        // Keep the existing spawn RNG stream unchanged by the preview extension.
+        sim::Random windRandom(item.seed^0x84f3829u);
+        const float windPct=windEnabled_&&moves&&(p.spawnFlags&kSpawnAffectedByWind)
+            ? (p.windModifier.set?windRandom.pick(p.windModifier):1.0f):0;
+        const bool advect=std::isfinite(windPct)&&windPct!=0;
+        if(physics||advect) {
+            const float elasticity=physics&&p.elasticity.set?random.pick(p.elasticity):0;
+            const bool box=physics&&(flags&kFlagUseBBox)!=0&&p.type!=PrimitiveType::Electricity;
+            const std::vector<sim::Plane> emptyPlanes;
+            const std::vector<sim::Plane> boxPlanes=box
+                ?sim::planesForBox(planes,{p.min.min[0],p.min.min[1],p.min.min[2]},
+                                    {p.max.min[0],p.max.min[1],p.max.min[2]})
+                :std::vector<sim::Plane>{};
+            const auto& activePlanes=physics?(box?boxPlanes:planes):emptyPlanes;
+            const bool stopOnFirst=(flags&kFlagKillOnImpact)!=0;
+            const float lifeMs=item.deathMs-item.spawnMs;
+            if(advect) {
+                const auto lookup=[&](float time,const camera::Vec3& pos){
+                    const wind::Vec point(pos.x,pos.y,pos.z);
+                    const auto v=wind::advection(wind::Vec(),windForecast_.velocity(time/1000.0,&point),true,windPct);
+                    return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z)
+                        ?camera::Vec3{v.x,v.y,v.z}:camera::Vec3{};
+                };
+                constexpr size_t budget=500000;
+                if(!physics&&windForecast_.staticUniform()) {
+                    item.path=sim::buildPath(item.origin,item.velocity+lookup(item.spawnMs,item.origin),
+                        item.acceleration,item.gravity,lifeMs,activePlanes,elasticity,stopOnFirst);
+                    item.windPath=true;
+                } else if(windPathSegments_<budget) {
+                    item.path=sim::buildWindPath(item.origin,item.velocity,item.acceleration,item.gravity,
+                        lifeMs,activePlanes,elasticity,stopOnFirst,item.spawnMs,lookup,
+                        std::min<size_t>(16384,budget-windPathSegments_));
+                    item.windPath=!item.path.windLimited;
+                    if(item.windPath)windPathSegments_+=item.path.segments.size();
+                    else {windLimited_=true;item.path=sim::Path{};}
+                } else windLimited_=true;
             }
+            if(item.windPath) item.hasPath=true;
+            else if(physics) {
+                item.path=sim::buildPath(item.origin,item.velocity,item.acceleration,item.gravity,
+                    lifeMs,activePlanes,elasticity,stopOnFirst);
+                item.hasPath=true;
+            }
+            if(item.hasPath&&item.path.killed)item.deathMs=item.spawnMs+item.path.killedMs;
         }
 
 
@@ -1020,6 +1051,29 @@ void System::playInto(const Effect& effect, sim::Random& random,
                 const Effect* child = loader(pickEffect(p.emitFx));
                 if (!child) {
                     ++missingEffects_;
+                } else if(item.windPath) {
+                    // Follow the same planned trajectory as the visible model.
+                    camera::Vec3 previous=item.origin;
+                    float spacing=density+random.range(-1,1)*variance;
+                    int emitted=0;
+                    for(double t=item.spawnMs+8.0;t<item.deathMs&&emitted<256;t+=8.0) {
+                        if(t-item.spawnMs>136534.0){windLimited_=true;break;}
+                        const float at=static_cast<float>(t);
+                        const auto org=item.positionAt(at);
+                        const auto moved=org-previous;
+                        if(camera::dot(moved,moved)<spacing*spacing)continue;
+                        camera::Vec3 ax[3];anglesToAxis(item.anglesAt(at),ax);
+                        if((flags&kFlagAttachedModel)!=0){
+                            const float scale=curve::evaluate(item.size,at,item.spawnMs,item.deathMs,
+                                item.sizeParm,item.randomAt(Live::kRandomSize,at));
+                            for(auto& a:ax)a=a*scale;
+                        }
+                        PlayContext emitContext=context;
+                        emitContext.axis.forward=ax[0];emitContext.axis.right=ax[1];emitContext.axis.up=ax[2];
+                        playInto(*child,random,{},emitContext,depth+1,at,org);
+                        ++startedEffects_;++emitted;previous=org;
+                        spacing=density+random.range(-1,1)*variance;
+                    }
                 } else {
                     // CEmitter::Draw, Schritt fuer Schritt nachgebaut — mit
                     // festen 60 Bildern je Sekunde statt der Bildrate des

@@ -27,6 +27,7 @@
 #pragma once
 
 #include <string>
+#include "efx/wind.h"
 
 #include "efx/i18n.h"
 
@@ -256,7 +257,20 @@ struct Settings {
     // Verschiebbar, weil der richtige Platz vom Effekt abhängt: bei einem
     // kleinen Funken will man sie nah haben, bei einer Explosion weiter weg.
     // Ein fester Ort ist für das eine zu weit und für das andere zu nah.
-    float windFlagPos[2] = {-32.0f, -32.0f};
+    float windFlagPos[3] = {0,0,0};
+    struct LocalWind {
+        std::string name;
+        bool enabled = true;
+        wind::Zone zone = wind::Zone(wind::LocalConstant);
+    };
+    bool windEnabled[3] = {true,false,false};
+    wind::Zone globalWind[3] = {wind::Zone::constant(wind::Vec(0,800,0)),
+                               wind::Zone(wind::Variable), wind::Zone(wind::Gusting)};
+    std::vector<LocalWind> localWind;
+    bool drawWindZones = true;
+    bool drawAirflowVectors = false;
+    bool freezeWind = false;
+    float windGravity = -800.0f; // preview environmental gravity, not primitive gravity
 
     // Der Windpfeil.
     //

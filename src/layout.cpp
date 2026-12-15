@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <sstream>
 #include <vector>
+#include <iomanip>
 
 namespace efx::layout {
 namespace {
@@ -25,6 +26,41 @@ std::string trim(const std::string& s) {
     return s.substr(a, b - a + 1);
 }
 
+void writeVec(std::ostream& out, const wind::Vec& v) { out << ' ' << v.x << ' ' << v.y << ' ' << v.z; }
+bool readVec(std::istream& in, wind::Vec& v) {
+    return bool(in >> v.x >> v.y >> v.z) && std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+void writeZone(std::ostream& out, const wind::Zone& z) {
+    out << int(z.mode);
+    writeVec(out,z.minimum); writeVec(out,z.maximum); writeVec(out,z.velocityMin); writeVec(out,z.velocityMax);
+    writeVec(out,z.mode==wind::Constant||z.mode==wind::LocalConstant?z.current:wind::Vec());
+    out << ' ' << z.durationMin << ' ' << z.durationMax << ' ' << z.calmMin << ' ' << z.calmMax
+        << ' ' << z.calmChance << ' ' << z.maxDelta << ' ' << z.intermittent;
+    const auto& c=z.cylinder;
+    writeVec(out,c.origin); writeVec(out,c.axis); writeVec(out,c.flow);
+    out << ' ' << c.radius << ' ' << c.height << ' ' << c.core << ' ' << c.hub << ' ' << c.edge
+        << ' ' << int(c.tangential) << ' ' << int(c.axial) << ' ' << int(c.heightProfile);
+}
+bool readZone(std::istream& in, wind::Zone& z) {
+    int mode=0,t=0,a=0,h=0; if (!(in>>mode) || mode<0 || mode>wind::LocalCylinder) return false;
+    wind::Zone q(static_cast<wind::Mode>(mode));
+    if (!readVec(in,q.minimum)||!readVec(in,q.maximum)||!readVec(in,q.velocityMin)||
+        !readVec(in,q.velocityMax)||!readVec(in,q.current)) return false;
+    if (!(in>>q.durationMin>>q.durationMax>>q.calmMin>>q.calmMax>>q.calmChance>>q.maxDelta>>q.intermittent)) return false;
+    auto& c=q.cylinder;
+    if (!readVec(in,c.origin)||!readVec(in,c.axis)||!readVec(in,c.flow)) return false;
+    if (!(in>>c.radius>>c.height>>c.core>>c.hub>>c.edge>>t>>a>>h)) return false;
+    if (!std::isfinite(q.calmChance)||!std::isfinite(q.maxDelta)||!std::isfinite(c.radius)||
+        !std::isfinite(c.height)||!std::isfinite(c.core)||!std::isfinite(c.hub)||!std::isfinite(c.edge)) return false;
+    if (q.durationMin<1||q.durationMax<q.durationMin||q.calmMin<1||q.calmMax<q.calmMin||
+        q.calmChance<0||q.calmChance>1||q.maxDelta<0||t<0||t>1||a<0||a>3||h<0||h>2) return false;
+    if (q.velocityMin.x>q.velocityMax.x||q.velocityMin.y>q.velocityMax.y||q.velocityMin.z>q.velocityMax.z) return false;
+    if (q.mode==wind::LocalCylinder && (!(c.radius>0&&c.height>0&&c.core>0&&c.core<c.radius)||
+        !(c.axis.x!=0||c.axis.y!=0||c.axis.z!=0)||c.hub<0||c.edge<0)) return false;
+    if (q.mode==wind::LocalConstant && !(q.minimum.x<q.maximum.x&&q.minimum.y<q.maximum.y&&q.minimum.z<q.maximum.z)) return false;
+    c.tangential=static_cast<wind::TangentialProfile>(t); c.axial=static_cast<wind::AxialProfile>(a);
+    c.heightProfile=static_cast<wind::HeightProfile>(h); z=q; return true;
+}
 }  // namespace
 
 const WorldScale* worldScales() { return kScales; }
@@ -131,7 +167,13 @@ std::string Settings::toIni() const {
     out << "windDirection=" << windDirection[0] << " " << windDirection[1]
         << " " << windDirection[2] << "\n";
     out << "windSpeed=" << windSpeed << "\n";
-    out << "windFlagPos=" << windFlagPos[0] << " " << windFlagPos[1] << "\n";
+    out << "windFlagPos=" << windFlagPos[0] << " " << windFlagPos[1] << " " << windFlagPos[2] << "\n";
+    out << "windGravity=" << windGravity << "\n";
+    out << "drawWindZones=" << drawWindZones << "\ndrawAirflowVectors=" << drawAirflowVectors << "\nfreezeWind=" << freezeWind << "\n";
+    for (int i=0;i<3;++i) { out << "globalWind=" << i << ' ' << windEnabled[i] << ' '; writeZone(out,globalWind[i]); out << '\n'; }
+    for (const auto& item:localWind) {
+        out << "localWind=" << std::quoted(item.name) << ' ' << item.enabled << ' '; writeZone(out,item.zone); out << '\n';
+    }
     out << "roomStyle=" << roomStyle << "\n";
     out << "terrainWidth=" << terrainWidth << "\n";
     out << "terrainLength=" << terrainLength << "\n";
@@ -254,6 +296,22 @@ Settings Settings::fromIni(const std::string& text) {
         else if (key == "windFlagPos") {
             std::istringstream parts(value);
             parts >> s.windFlagPos[0] >> s.windFlagPos[1];
+            parts >> s.windFlagPos[2];
+        }
+        else if (key == "windGravity") s.windGravity=toFloat();
+        else if (key == "drawWindZones") s.drawWindZones=toBool();
+        else if (key == "drawAirflowVectors") s.drawAirflowVectors=toBool();
+        else if (key == "freezeWind") s.freezeWind=toBool();
+        else if (key == "globalWind") {
+            std::istringstream parts(value); int i=0; bool active=false; wind::Zone z;
+            if (parts>>i>>active && i>=0 && i<3 && readZone(parts,z) && int(z.mode)==i) {
+                s.windEnabled[i]=active; s.globalWind[i]=z;
+            }
+        }
+        else if (key == "localWind") {
+            std::istringstream parts(value); Settings::LocalWind item;
+            if (parts>>std::quoted(item.name)>>item.enabled && readZone(parts,item.zone) && item.zone.localZone() &&
+                s.localWind.size()<wind::Field::Capacity) s.localWind.push_back(item);
         }
         else if (key == "roomStyle") s.roomStyle = toInt();
         else if (key == "terrainWidth") s.terrainWidth = toFloat();
@@ -323,7 +381,7 @@ Settings Settings::fromIni(const std::string& text) {
     // Eine unsinnige Stelle zurueckholen: eine Fahne zehn Kilometer neben dem
     // Raum ist unsichtbar, und man findet sie nicht wieder.
     for (float& value : s.windFlagPos) {
-        if (!(value > -100000.0f && value < 100000.0f)) value = -32.0f;
+        if (!(value > -100000.0f && value < 100000.0f)) value = 0.0f;
     }
     if (s.roomStyle < 0 || s.roomStyle > 3) s.roomStyle = 0;
     if (!independentRoomGrid && s.roomStyle <= 1) {

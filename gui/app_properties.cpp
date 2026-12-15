@@ -947,6 +947,8 @@ void App::drawTab(fields::Tab tab, Primitive& p) {
                 ImGui::SetCursorScreenPos(ImVec2(minX(), ImGui::GetCursorScreenPos().y));
                 ImGui::TextDisabled("%s", tr(Str::MotionPercentHint));
                 ImGui::EndDisabled();
+                const auto wind=windField_.velocity();
+                ImGui::TextDisabled("Global wind (units/s): %.1f, %.1f, %.1f",wind.x,wind.y,wind.z);
                 frameEnd(open);
             }
             {

@@ -9,6 +9,7 @@
 // tatsächlich einen Fuß Abstand hat, statt es auf dem Bildschirm abzumessen.
 #pragma once
 
+#include "efx/wind.h"
 #include <cstdint>
 #include <vector>
 
@@ -233,6 +234,19 @@ LineSet buildAxes(float lengthUnits, uint32_t x, uint32_t y, uint32_t z);
 //     der Kamera, obwohl sie stillsteht.
 //
 // Beides löst dieselbe Änderung: die Fahne gehört an den Rand.
+// Editor wind probe. Fixed 40-unit pole and 24-unit inextensible centerline.
+class WindPennant {
+public:
+    WindPennant();
+    LineSet advance(const wind::Field& field, const camera::Vec3& foot,
+                    float gravity, float seconds, uint32_t poleColour, uint32_t clothColour);
+private:
+    camera::Vec3 nodes_[13], previous_[13], lastFoot_;
+    float phase_, accumulator_;
+    bool initialized_;
+};
+LineSet buildWindZoneLines(const wind::Zone& zone, bool vectors, uint32_t colour);
+
 LineSet buildWindFlag(const camera::Vec3& baseDirection, float lengthUnits,
                       float seconds, float strength, uint32_t poleColour,
                       uint32_t clothColour,

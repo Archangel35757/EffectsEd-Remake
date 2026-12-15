@@ -651,6 +651,10 @@ private:
     bool showSpawnOriginDialog_ = false;
     bool showWallColourDialog_ = false;
     bool showWindDialog_ = false;
+    wind::Field windField_;
+    bool windFieldDirty_ = true;
+    int selectedWindZone_ = 0;
+    void updateWind(double seconds);
     bool showSunDialog_ = false;
     bool showTerrainDialog_ = false;
     bool showSpriteDialog_ = false;
@@ -921,6 +925,7 @@ private:
     bool gridDraftMinor_ = true;
     scene::LineSet axisLines_;
     scene::LineSet windLines_;
+    scene::WindPennant windPennant_;
     scene::Mesh skyMesh_;
     scene::Mesh sunMesh_;
     // Umgefaerbte Eckpunkte fuer die Overdraw-Ansicht. Als Member, damit der

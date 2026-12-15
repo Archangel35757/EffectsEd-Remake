@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <cmath>
 
 #include "efx/diag.h"
 #include "efx/paths.h"
@@ -59,16 +60,28 @@ const Document& App::doc() const {
     return documents_[static_cast<size_t>(at)];
 }
 
+void App::updateWind(double seconds) {
+    struct Rng : wind::Random {
+        unsigned state=0x8cc5793u;
+        unsigned next(){state^=state<<13;state^=state>>17;state^=state<<5;return state;}
+        float chance() override {return (next()>>8)*(1.0f/16777216.0f);}
+        int integer(int lo,int hi) override {return lo+int(next()%unsigned(hi-lo+1));}
+        float real(float lo,float hi) override {return lo+(hi-lo)*chance();}
+    };
+    static Rng rng;
+    if(windFieldDirty_) {
+        windField_.clear();
+        for(int i=0;i<3;++i)if(settings_.windEnabled[i])windField_.add(settings_.globalWind[i]);
+        for(const auto& item:settings_.localWind)if(item.enabled)windField_.add(item.zone);
+        windFieldDirty_=false;
+    }
+    windField_.setFrozen(settings_.freezeWind);
+    windField_.advance(rng,seconds);
+}
+
 void App::clampWindFlagToRoom() {
-    // Eine Fahne hinter der Wand ist unsichtbar, und man findet sie nicht
-    // wieder. 0.45 statt 0.5: ein Stueck Abstand zur Wand, sonst steckt sie
-    // halb darin.
-    const float halfWidth = roomSize_.halfX * 0.9f;
-    const float halfDepth = roomSize_.halfY * 0.9f;
-    settings_.windFlagPos[0] =
-        std::clamp(settings_.windFlagPos[0], -halfWidth, halfWidth);
-    settings_.windFlagPos[1] =
-        std::clamp(settings_.windFlagPos[1], -halfDepth, halfDepth);
+    // Do not limit the probe to the preview room: local zones may lie outdoors.
+    for(float& v:settings_.windFlagPos) v=std::isfinite(v)?std::clamp(v,-65536.0f,65536.0f):0.0f;
 }
 
 bool App::playing() const {
@@ -78,7 +91,7 @@ bool App::playing() const {
 bool App::needsContinuousFrames() const {
     if (doc().clock.state() == timeline::State::Playing) return true;
     if (startTabActive_) return true;               // die Kacheln laufen
-    if (settings_.drawWindVector) return true;      // die Fahne weht
+    if (settings_.drawWindVector || settings_.windEnabled[1] || settings_.windEnabled[2] || settings_.drawAirflowVectors) return true;      // die Fahne weht
     if (shake_.active()) return true;
     if (!texturesInFlight_.empty() || !readyTextures_.empty()) return true;
     if (jobs::pool().pendingMainTasks() > 0) return true;
@@ -590,7 +603,7 @@ void App::updateFlagDrag(float width, float height) {
     }
     {
         const camera::Vec3 foot{settings_.windFlagPos[0], settings_.windFlagPos[1],
-                                roomSize_.floorZ};
+                                settings_.windFlagPos[2]};
         const ImVec2 mouse = ImGui::GetMousePos();
         const ImVec2 viewMin = ImGui::GetItemRectMin();
 
@@ -607,10 +620,10 @@ void App::updateFlagDrag(float width, float height) {
         // Fahne auf dem Bildschirm nur wenige Bildpunkte breit und praktisch
         // nicht zu treffen.
         const float distance = camera::length(foot - ray.origin);
-        const float grabRadius = std::max(settings_.worldScale * 0.5f,
+        const float grabRadius = std::max(4.0f,
                                           distance * 0.05f);
         const camera::Vec3 grabPoint =
-            foot + camera::Vec3{0.0f, 0.0f, settings_.worldScale * 1.8f};
+            foot + camera::Vec3{0.0f, 0.0f, 20.0f};
         flagHovered_ = ImGui::IsItemHovered() &&
                        camera::distanceToRay(ray, grabPoint) < grabRadius;
 
@@ -621,7 +634,10 @@ void App::updateFlagDrag(float width, float height) {
 
         if (draggingFlag_) {
             camera::Vec3 onGround;
-            if (camera::intersectGroundPlane(ray, roomSize_.floorZ, onGround)) {
+            if (ImGui::GetIO().KeyShift) {
+                settings_.windFlagPos[2] -= ImGui::GetIO().MouseDelta.y * std::max(0.1f,distance/height);
+                clampWindFlagToRoom();
+            } else if (camera::intersectGroundPlane(ray, settings_.windFlagPos[2], onGround)) {
                 settings_.windFlagPos[0] = onGround.x;
                 settings_.windFlagPos[1] = onGround.y;
                 clampWindFlagToRoom();
@@ -1160,33 +1176,20 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     }
 
 
-    if (settings_.drawWindVector) {
-        // Jedes Bild neu: die Fahne weht. Zwoelf Segmente sind nichts, was
-        // sich zu zwischenspeichern lohnte.
-        const theme::Palette& windPalette = activeTheme(settings_).palette;
-        windLines_ = scene::buildWindFlag(
-            {settings_.windDirection[0], settings_.windDirection[1],
-             settings_.windDirection[2]},
-            3.0f * settings_.worldScale,
-            // Die Fahne weht nach der Wanduhr — sie gehoert nicht zum
-            // Effekt. Aber die Geschwindigkeit der Zeitleiste gilt auch fuer
-            // sie: bei Zeitlupe soll alles langsamer werden, sonst wirkt das
-            // Bild auseinandergerissen.
-            static_cast<float>(ImGui::GetTime()) * doc().clock.speed(),
-            settings_.windSpeed,
-            // Angefasst oder unter der Maus: heller, damit man sieht, dass
-            // sie sich verschieben laesst. Ohne das Zeichen probiert es
-            // niemand aus.
-            packColour(flagHovered_ || draggingFlag_ ? windPalette.text
-                                                     : windPalette.textDim),
-            packColour(windPalette.accent),
-            camera::Vec3{settings_.windFlagPos[0], settings_.windFlagPos[1],
-                         roomSize_.floorZ});
+    if(settings_.drawWindZones || settings_.drawAirflowVectors) {
+        for(int i=0;i<windField_.count();++i) {
+            const auto& z=windField_.zone(i); if(!z.localZone())continue;
+            const auto lines=scene::buildWindZoneLines(z,settings_.drawAirflowVectors,0xffd49b53u);
+            if(!lines.vertices.empty())renderer->drawLines(reinterpret_cast<const render::Vertex*>(lines.vertices.data()),static_cast<int>(lines.vertices.size()),1.0f);
+        }
     }
-    if (settings_.drawWindVector && !windLines_.vertices.empty()) {
-        renderer->drawLines(
-            reinterpret_cast<const render::Vertex*>(windLines_.vertices.data()),
-            static_cast<int>(windLines_.vertices.size()), 1.0f);
+    if (settings_.drawWindVector) {
+        const theme::Palette& palette=activeTheme(settings_).palette;
+        windLines_=windPennant_.advance(windField_,
+            {settings_.windFlagPos[0],settings_.windFlagPos[1],settings_.windFlagPos[2]},
+            settings_.windGravity,ImGui::GetIO().DeltaTime,
+            packColour(flagHovered_||draggingFlag_?palette.text:palette.textDim),packColour(palette.accent));
+        if(!windLines_.vertices.empty()) renderer->drawLines(reinterpret_cast<const render::Vertex*>(windLines_.vertices.data()),static_cast<int>(windLines_.vertices.size()),1.0f);
     }
 
     // Die Partikel. Nach dem Raum, damit sie davor liegen — je Shaderstufe
@@ -1381,6 +1384,7 @@ namespace {
 void App::buildFrame(render::Renderer* renderer, int windowWidth, int windowHeight,
                      float dpiScale) {
     renderer_ = renderer;
+    updateWind(ImGui::GetIO().DeltaTime);
     dpiScale_ = dpiScale > 0.0f ? dpiScale : 1.0f;
     // Vorgemerkte Texturen erst hier freigeben, wo der Renderer bekannt ist.
     //

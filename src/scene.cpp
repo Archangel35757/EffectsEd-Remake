@@ -287,6 +287,92 @@ LineSet buildAxes(float lengthUnits, uint32_t x, uint32_t y, uint32_t z) {
     return lines;
 }
 
+WindPennant::WindPennant() : phase_(0), accumulator_(0), initialized_(false) {}
+LineSet WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
+                             float gravity,float seconds,uint32_t poleColour,uint32_t clothColour) {
+    const camera::Vec3 top=foot+camera::Vec3{0,0,40};
+    constexpr float segment=2.0f;
+    if (!initialized_ || camera::length(foot-lastFoot_)>0.001f) {
+        for (int i=0;i<=12;++i) nodes_[i]=previous_[i]=top+camera::Vec3{0,0,-segment*i};
+        lastFoot_=foot; initialized_=true; accumulator_=0;
+    }
+    accumulator_+=std::clamp(seconds,0.0f,0.1f);
+    constexpr float dt=1.0f/120;
+    while (accumulator_>=dt) {
+        accumulator_-=dt;
+        const wind::Vec sample(top.x,top.y,top.z);
+        const auto w=field.velocity(&sample);
+        const float speed=camera::length({w.x,w.y,w.z});
+        phase_+=dt*(2+std::min(speed,4000.0f)*0.015f);
+        nodes_[0]=previous_[0]=top;
+        for (int i=1;i<=12;++i) {
+            const auto p=nodes_[i]; const wind::Vec at(p.x,p.y,p.z);
+            const auto local=field.velocity(&at);
+            const camera::Vec3 air{local.x,local.y,local.z};
+            const camera::Vec3 velocity=(p-previous_[i])*(1/dt);
+            const camera::Vec3 rel=air-velocity;
+            const float drag=std::min(camera::length(rel)*0.035f,12.0f);
+            auto side=camera::normalise(camera::cross(air,{0,0,1}));
+            const float flutter=std::min(camera::length(air),2000.0f)*0.2f*std::sin(phase_-i*0.7f);
+            const auto accel=rel*drag+camera::Vec3{0,0,gravity}+side*flutter;
+            previous_[i]=p; nodes_[i]=p+velocity*(dt*0.985f)+accel*(dt*dt);
+        }
+        // A pinned, inextensible chain. Project each segment forward;
+        // never change the configured fabric length with wind or world scale.
+        for (int i=1;i<=12;++i) {
+            auto d=nodes_[i]-nodes_[i-1];
+            if (camera::length(d)<1e-5f) d={0,0,-1};
+            nodes_[i]=nodes_[i-1]+camera::normalise(d)*segment;
+        }
+    }
+    LineSet lines; addLine(lines,foot,top,poleColour);
+    camera::Vec3 lastUpper=top,lastLower=top;
+    for(int i=1;i<=12;++i) {
+        const auto dir=camera::normalise(nodes_[i]-nodes_[i-1]);
+        auto across=camera::cross(dir,{0,1,0});
+        if(camera::length(across)<1e-5f) across=camera::cross(dir,{1,0,0});
+        across=camera::normalise(across);
+        const float width=4.0f*(1-i/12.0f);
+        const auto upper=nodes_[i]+across*width, lower=nodes_[i]-across*width;
+        addLine(lines,lastUpper,upper,clothColour); addLine(lines,lastLower,lower,clothColour);
+        lastUpper=upper; lastLower=lower;
+    }
+    return lines;
+}
+
+LineSet buildWindZoneLines(const wind::Zone& z,bool vectors,uint32_t colour) {
+    LineSet lines;
+    auto cv=[](const wind::Vec& p){return camera::Vec3{p.x,p.y,p.z};};
+    auto arrow=[&](const camera::Vec3& p){
+        const wind::Vec at(p.x,p.y,p.z); auto v=cv(z.velocityAt(at));
+        const float speed=camera::length(v); if(speed<1e-4f)return;
+        const auto d=camera::normalise(v); const float len=std::min(20.0f,2+speed*0.015f);
+        const auto tip=p+d*len; addLine(lines,p,tip,colour);
+        auto side=camera::normalise(camera::cross(d,{0,0,1}));
+        if(camera::length(side)<1e-5f)side=camera::normalise(camera::cross(d,{0,1,0}));
+        addLine(lines,tip,tip-d*3+side*2,colour); addLine(lines,tip,tip-d*3-side*2,colour);
+    };
+    if(z.mode==wind::LocalConstant) {
+        camera::Vec3 p[8]; for(int i=0;i<8;++i)p[i]={i&1?z.maximum.x:z.minimum.x,i&2?z.maximum.y:z.minimum.y,i&4?z.maximum.z:z.minimum.z};
+        for(int i=0;i<8;++i)for(int bit=1;bit<=4;bit*=2)if(!(i&bit))addLine(lines,p[i],p[i|bit],colour);
+        if(vectors)for(int x=1;x<=3;++x)for(int y=1;y<=3;++y)for(int h=1;h<=3;++h)
+            arrow({z.minimum.x+(z.maximum.x-z.minimum.x)*x/4,z.minimum.y+(z.maximum.y-z.minimum.y)*y/4,z.minimum.z+(z.maximum.z-z.minimum.z)*h/4});
+    } else if(z.mode==wind::LocalCylinder) {
+        const auto& c=z.cylinder; const auto a=camera::normalise(cv(c.axis));
+        if(camera::length(a)<1e-5f || c.radius<=0 || c.height<=0)return lines;
+        auto u=camera::cross(a,{0,0,1}); if(camera::length(u)<1e-5f)u=camera::cross(a,{0,1,0});
+        u=camera::normalise(u); const auto v=camera::cross(a,u); const auto origin=cv(c.origin);
+        auto point=[&](float r,float h,float t){return origin+a*h+(u*std::cos(t)+v*std::sin(t))*r;};
+        for(int i=0;i<32;++i) {
+            const float t=i*6.2831853f/32, next=(i+1)*6.2831853f/32;
+            for(float h: {0.0f,c.height})addLine(lines,point(c.radius,h,t),point(c.radius,h,next),colour);
+            if(i%8==0)addLine(lines,point(c.radius,0,t),point(c.radius,c.height,t),colour);
+            if(vectors && i%4==0)for(int h=1;h<=3;++h)for(int r=1;r<=2;++r)arrow(point(c.radius*r/3,c.height*h/4,t));
+        }
+    }
+    return lines;
+}
+
 camera::Vec3 windDirectionAt(const camera::Vec3& baseDirection, float seconds,
                              float strength) {
     const camera::Vec3 base = camera::normalise(baseDirection);

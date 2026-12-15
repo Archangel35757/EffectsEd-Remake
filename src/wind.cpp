@@ -19,6 +19,17 @@ bool inside(const Vec& p, const Vec& a, const Vec& b) {
     return p.x>a.x && p.x<b.x && p.y>a.y && p.y<b.y && p.z>a.z && p.z<b.z;
 }
 }
+unsigned SeededRandom::next() {
+    state_^=state_<<13;state_^=state_>>17;state_^=state_<<5;return state_;
+}
+float SeededRandom::chance() { return (next()>>8)*(1.0f/16777216.0f); }
+int SeededRandom::integer(int lo,int hi) {
+    if(hi<=lo)return lo;
+    // Durations are nonnegative, and the UI bounds them to an hour.
+    const unsigned span=static_cast<unsigned>(hi)-static_cast<unsigned>(lo)+1u;
+    return lo+static_cast<int>(span?next()%span:0u);
+}
+float SeededRandom::real(float lo,float hi) { return lo+(hi-lo)*chance(); }
 Cylinder::Cylinder() : axis(0,0,1), radius(100), height(150), core(20), hub(10),
     edge(10), flow(500,-100,200), tangential(Rankine), axial(Uniform),
     heightProfile(FullHeight) {}
@@ -159,6 +170,46 @@ Vec Field::velocity(const Vec* position) const {
         for (int i=0;i<count_;++i)
             if (zones_[i].localZone())
                 result=addVec(result,zones_[i].velocityAt(*position));
+    return result;
+}
+Forecast::Forecast() : rng_(1),dynamic_(false),uniform_(true),limited_(false) {}
+void Forecast::reset(const Field& field,unsigned state) {
+    initial_=field;evolving_=field;rng_=SeededRandom(state);
+    frames_.clear();dynamic_=false;uniform_=true;limited_=false;
+    for(int i=0;i<field.count();++i) {
+        const Zone& z=field.zone(i);
+        if(z.localZone())uniform_=false;
+        if(!field.frozen()&&(z.mode==Variable||z.mode==Gusting||
+                           (z.mode==LocalCylinder&&z.intermittent)))dynamic_=true;
+    }
+    if(dynamic_)uniform_=false;
+    append();
+}
+void Forecast::append() {
+    Frame frame;
+    for(int i=0;i<evolving_.count();++i) {
+        const Zone& z=evolving_.zone(i);
+        frame.state[i]=z.mode==LocalCylinder?Vec(z.strength,0,0):z.current;
+    }
+    frames_.push_back(frame);
+}
+Vec Forecast::velocity(double seconds,const Vec* position) {
+    if(!dynamic_)return initial_.velocity(position);
+    const double tick=seconds>0?seconds*60.0:0;
+    const int maxTick=216000;
+    const int at=tick>=maxTick?maxTick:static_cast<int>(tick);
+    if(tick>maxTick)limited_=true;
+    while(static_cast<int>(frames_.size())<=at) { evolving_.update(rng_);append(); }
+    Vec result;
+    const Frame& frame=frames_[at];
+    for(int i=0;i<initial_.count();++i) {
+        const Zone& z=initial_.zone(i);
+        if(!z.localZone())result=addVec(result,frame.state[i]);
+        else if(position) {
+            if(z.mode==LocalCylinder)result=addVec(result,scaled(z.cylinder.velocity(*position),frame.state[i].x));
+            else result=addVec(result,z.velocityAt(*position));
+        }
+    }
     return result;
 }
 Vec advection(const Vec& intrinsic,const Vec& windVelocity,bool affected,float percentage) {

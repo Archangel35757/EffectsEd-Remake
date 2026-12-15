@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 
 // Independent implementation of the observed OpenJK SP wind contract.
 // No renderer, UI, clock or global random-state dependencies.
@@ -34,6 +35,18 @@ struct Random {
     virtual float real(float lo, float hi) = 0;
 };
 
+// Deterministic host RNG, independent of effect spawn randomness.
+class SeededRandom : public Random {
+public:
+    explicit SeededRandom(unsigned seed=1u) : state_(seed?seed:1u) {}
+    unsigned state() const { return state_; }
+    float chance();
+    int integer(int lo,int hi);
+    float real(float lo,float hi);
+private:
+    unsigned state_;
+    unsigned next();
+};
 struct Zone {
     Mode mode;
     Vec minimum, maximum; // strict local bounds
@@ -75,6 +88,26 @@ private:
     double accumulator_;
 };
 
+// Forecast on an effect clock, starting from a live Field snapshot. Compact
+// per-tick state history allows arbitrary query order and timeline scrubbing.
+// Negative pre-roll time uses the initial field; very long queries are held
+// at the one-hour guard, with limited() reported to the editor.
+class Forecast {
+public:
+    Forecast();
+    void reset(const Field& field,unsigned rngState);
+    Vec velocity(double seconds,const Vec* position=0);
+    bool staticUniform() const { return uniform_; }
+    bool empty() const { return initial_.count()==0; }
+    bool limited() const { return limited_; }
+private:
+    struct Frame { Vec state[Field::Capacity]; };
+    Field initial_, evolving_;
+    SeededRandom rng_;
+    std::vector<Frame> frames_;
+    bool dynamic_, uniform_, limited_;
+    void append();
+};
 Vec advection(const Vec& intrinsic, const Vec& windVelocity,
               bool affected, float percentage);
 

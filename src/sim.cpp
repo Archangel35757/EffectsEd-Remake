@@ -366,13 +366,72 @@ Path buildPath(const camera::Vec3& origin, const camera::Vec3& velocity,
     return path;
 }
 
+Path buildWindPath(const camera::Vec3& origin,const camera::Vec3& velocity,
+                   const camera::Vec3& acceleration,float gravity,float lifeMs,
+                   const std::vector<Plane>& planes,float elasticity,bool stopOnFirst,
+                   float spawnMs,const WindLookup& wind,size_t maxSteps) {
+    if(!wind)return buildPath(origin,velocity,acceleration,gravity,lifeMs,planes,elasticity,stopOnFirst);
+    Path path;
+    camera::Vec3 pos=origin, intrinsic=velocity, accel=acceleration;
+    accel.z+=gravity;
+    double clock=0;
+    size_t steps=0;
+    int bounces=0;
+    constexpr double stepMs=1000.0/120.0; // fixed midpoint sampling, independent of rendering
+    while(clock<lifeMs) {
+        if(steps++>=maxSteps) { path.segments.clear();path.windLimited=true;return path; }
+        const float t=static_cast<float>(clock);
+        const float dt=static_cast<float>(std::min(stepMs,static_cast<double>(lifeMs)-clock)*0.001);
+        if(!(dt>0))break;
+        // Midpoint advection is stable for smooth fields and follows spatial
+        // changes along the trajectory rather than sampling only at spawn.
+        const auto first=wind(spawnMs+t,pos);
+        const auto middle=pos+(intrinsic+first)*(dt*0.5f)+accel*(dt*dt*0.125f);
+        const auto drift=wind(spawnMs+t+dt*500.0f,middle);
+        const auto total=intrinsic+drift;
+        const auto next=pos+total*dt+accel*(0.5f*dt*dt);
+        const Hit hit=planes.empty()?Hit{}:trace(pos,next,planes);
+        if(!hit.hit) {
+            path.segments.push_back({t,pos,total,accel,0});
+            pos=next;intrinsic=intrinsic+accel*dt;clock+=dt*1000.0;
+            continue;
+        }
+        const float hitDt=dt*hit.fraction;
+        const float hitMs=t+hitDt*1000.0f;
+        // The swept trace is a chord. Store that same chord for a partial
+        // interval so the rendered position agrees with the reported impact.
+        if(hitDt>0)path.segments.push_back({t,pos,(hit.point-pos)*(1/hitDt),{},0});
+        path.impactMs.push_back(hitMs);path.impactPoint.push_back(hit.point);path.impactNormal.push_back(hit.normal);
+        if(stopOnFirst) {
+            path.killed=true;path.killedMs=hitMs;
+            path.segments.push_back({hitMs,hit.point,{},{},0});
+            return path;
+        }
+        const auto contactVelocity=total+accel*hitDt;
+        const auto reflected=(contactVelocity-hit.normal*(2*camera::dot(contactVelocity,hit.normal)))*elasticity;
+        pos=hit.point+hit.normal*0.03f;
+        // Reflect the actual world velocity, then remove the advection term
+        // to retain an intrinsic velocity for subsequent integration.
+        intrinsic=reflected-wind(spawnMs+hitMs,pos);
+        if((hit.normal.z>0&&reflected.z<4)||++bounces>=32) {
+            path.settledMs=hitMs;
+            path.segments.push_back({hitMs,pos,{},{},0});
+            return path;
+        }
+        clock=std::max(static_cast<double>(hitMs),clock+0.001);
+    }
+    path.segments.push_back({lifeMs,pos,intrinsic+wind(spawnMs+lifeMs,pos),accel,0});
+    return path;
+}
+
 camera::Vec3 positionOnPath(const Path& path, float msSinceSpawn) {
     if (path.segments.empty()) return {};
     if (path.killed && msSinceSpawn > path.killedMs) msSinceSpawn = path.killedMs;
 
     // Rueckwaerts suchen: der letzte Abschnitt, der schon begonnen hat.
-    size_t index = path.segments.size() - 1;
-    while (index > 0 && path.segments[index].startMs > msSinceSpawn) --index;
+    const auto at=std::upper_bound(path.segments.begin(),path.segments.end(),msSinceSpawn,
+        [](float t,const PathSegment& segment){return t<segment.startMs;});
+    const size_t index=at==path.segments.begin()?0:static_cast<size_t>(at-path.segments.begin()-1);
 
     const PathSegment& segment = path.segments[index];
     const float seconds = (msSinceSpawn - segment.startMs) * 0.001f;

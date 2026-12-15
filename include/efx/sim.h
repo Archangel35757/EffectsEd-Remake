@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <functional>
 
 #include "efx/camera.h"
 #include "efx/effect.h"
@@ -145,6 +146,7 @@ struct Path {
     // löscht an dieser Stelle `FX_APPLY_PHYSICS` und `FX_IMPACT_RUNS_FX`.
     // 0 heißt: kam nie zur Ruhe.
     float settledMs = 0.0f;
+    bool windLimited = false; // path could not be completed within planning budget
 };
 
 // Die Flaechen fuer eine BOX statt eines Punktes (FX_USE_BBOX: CParticle::
@@ -163,6 +165,16 @@ Path buildPath(const camera::Vec3& origin, const camera::Vec3& velocity,
                const camera::Vec3& acceleration, float gravity, float lifeMs,
                const std::vector<Plane>& planes, float elasticity,
                bool stopOnFirst);
+
+// Optional environmental velocity advection. Intrinsic velocity and
+// acceleration remain independent of the wind. The lookup receives absolute
+// effect time in milliseconds and world position. Impact/death/emitter
+// scheduling can use this same path; no render-only offsets.
+using WindLookup = std::function<camera::Vec3(float,const camera::Vec3&)>;
+Path buildWindPath(const camera::Vec3& origin,const camera::Vec3& velocity,
+                   const camera::Vec3& acceleration,float gravity,float lifeMs,
+                   const std::vector<Plane>& planes,float elasticity,bool stopOnFirst,
+                   float spawnMs,const WindLookup& wind,size_t maxSteps=16384);
 
 // Die Lage zu einem Zeitpunkt, über alle Abschnitte hinweg.
 camera::Vec3 positionOnPath(const Path& path, float msSinceSpawn);

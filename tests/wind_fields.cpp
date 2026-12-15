@@ -1,6 +1,7 @@
 #include "efx/wind.h"
 #include "efx/layout.h"
 #include "efx/scene.h"
+#include "efx/sim.h"
 #include <cmath>
 #include <cstdio>
 using namespace efx::wind;
@@ -64,5 +65,31 @@ int main() {
     const auto mesh=flag.advance(still,{0,0,0},-800,1.0f/60,0xffffffffu,0xffffffffu);
     if(mesh.vertices.size()<2)++failures;
     else {near(mesh.vertices[0].pos[2],0,"pole base");near(mesh.vertices[1].pos[2],40,"fixed pole top");}
+    // Forecast and path queries must be deterministic under scrubbing.
+    Field variableField;variableField.add(Zone(Variable));
+    Forecast forecast;forecast.reset(variableField,123);
+    const auto late=forecast.velocity(20.0);
+    const auto early=forecast.velocity(2.0);
+    const auto lateAgain=forecast.velocity(20.0);
+    near(late.x,lateAgain.x,"out of order forecast");
+    Forecast duplicate;duplicate.reset(variableField,123);
+    near(early.y,duplicate.velocity(2.0).y,"forecast seed");
+    Field global;global.add(Zone::constant(Vec(100,0,0)));
+    forecast.reset(global,1);
+    auto lookup=[&](float ms,const efx::camera::Vec3& q){
+        Vec at(q.x,q.y,q.z);const auto w=forecast.velocity(ms/1000.0,&at);
+        return efx::camera::Vec3{w.x,w.y,w.z};
+    };
+    auto path=efx::sim::buildWindPath({0,0,0},{10,0,0},{0,0,0},0,1000,{},0,false,0,lookup);
+    near(efx::sim::positionOnPath(path,1000).x,110,"constant wind advection");
+    auto changing=[](float ms,const efx::camera::Vec3&){return efx::camera::Vec3{ms<500?100.0f:0.0f,0,0};};
+    path=efx::sim::buildWindPath({0,0,0},{0,0,0},{0,0,0},0,1000,{},0,false,0,changing);
+    near(efx::sim::positionOnPath(path,1000).x,50,"wind changes during life");
+    const auto planes=efx::sim::roomPlanes(50,50,-100,100);
+    path=efx::sim::buildWindPath({0,0,0},{0,0,0},{0,0,0},0,1000,planes,0,true,0,lookup);
+    if(!path.killed)++failures;
+    else {near(path.killedMs,500,"wind-driven collision time");near(efx::sim::positionOnPath(path,1000).x,50,"wind-driven collision point");}
+    path=efx::sim::buildWindPath({0,0,0},{0,0,0},{0,0,0},0,1000,{},0,false,0,lookup,1);
+    if(!path.windLimited)++failures;
     return failures?1:0;
 }

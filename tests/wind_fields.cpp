@@ -64,8 +64,14 @@ int main() {
     efx::scene::WindPennant flag;
     Field still;
     const auto mesh=flag.advance(still,{0,0,0},-800,1.0f/60,0xffffffffu,0xffffffffu);
-    if(mesh.vertices.size()<2)++failures;
-    else {near(mesh.vertices[0].pos[2],0,"pole base");near(mesh.vertices[1].pos[2],40,"fixed pole top");}
+    if(mesh.vertices.size()!=80 || mesh.indices.size()!=120)++failures;
+    else {
+        near(mesh.vertices[0].pos[2],0,"pole base");
+        near(mesh.vertices[2].pos[2],40,"fixed pole top");
+        near(mesh.vertices[0].pos[0],0.65f,"pole radius");
+        near(mesh.vertices[32].pos[2]-mesh.vertices[35].pos[2],10,"fabric root width");
+        near(mesh.vertices[77].pos[2],0,"fabric length in still air");
+    }
     // Forecast and path queries must be deterministic under scrubbing.
     Field variableField;variableField.add(Zone(Variable));
     Forecast forecast;forecast.reset(variableField,123);

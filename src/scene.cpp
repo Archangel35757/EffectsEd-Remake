@@ -289,10 +289,10 @@ LineSet buildAxes(float lengthUnits, uint32_t x, uint32_t y, uint32_t z) {
 }
 
 WindPennant::WindPennant() : phase_(0), accumulator_(0), initialized_(false) {}
-LineSet WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
+Mesh WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
                              float gravity,float seconds,uint32_t poleColour,uint32_t clothColour) {
     const camera::Vec3 top=foot+camera::Vec3{0,0,40};
-    constexpr float segment=2.0f;
+    constexpr float segment=40.0f/12.0f;
     if (!initialized_ || camera::length(foot-lastFoot_)>0.001f) {
         for (int i=0;i<=12;++i) nodes_[i]=previous_[i]=top+camera::Vec3{0,0,-segment*i};
         lastFoot_=foot; initialized_=true; accumulator_=0;
@@ -326,19 +326,21 @@ LineSet WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
             nodes_[i]=nodes_[i-1]+camera::normalise(d)*segment;
         }
     }
-    LineSet lines; addLine(lines,foot,top,poleColour);
-    camera::Vec3 lastUpper=top,lastLower=top;
-    for(int i=1;i<=12;++i) {
-        const auto dir=camera::normalise(nodes_[i]-nodes_[i-1]);
-        auto across=camera::cross(dir,{0,1,0});
-        if(camera::length(across)<1e-5f) across=camera::cross(dir,{1,0,0});
-        across=camera::normalise(across);
-        const float width=4.0f*(1-i/12.0f);
-        const auto upper=nodes_[i]+across*width, lower=nodes_[i]-across*width;
-        addLine(lines,lastUpper,upper,clothColour); addLine(lines,lastLower,lower,clothColour);
-        lastUpper=upper; lastLower=lower;
+    Mesh mesh;
+    const float radius=0.65f;
+    for(int i=0;i<8;++i) {
+        const float a=i*6.2831853f/8, b=(i+1)*6.2831853f/8;
+        const camera::Vec3 p{radius*std::cos(a),radius*std::sin(a),0};
+        const camera::Vec3 q{radius*std::cos(b),radius*std::sin(b),0};
+        addQuad(mesh,foot+p,foot+q,top+q,top+p,poleColour,1);
     }
-    return lines;
+    for(int i=0;i<12;++i) {
+        const float w0=10.0f*(1-i/12.0f);
+        const float w1=10.0f*(1-(i+1)/12.0f);
+        const camera::Vec3 down0{0,0,-w0}, down1{0,0,-w1};
+        addQuad(mesh,nodes_[i],nodes_[i+1],nodes_[i+1]+down1,nodes_[i]+down0,clothColour,1);
+    }
+    return mesh;
 }
 
 LineSet buildWindZoneLines(const wind::Zone& z,bool vectors,uint32_t colour,bool bounds) {

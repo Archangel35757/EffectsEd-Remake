@@ -568,7 +568,15 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
     const camera::Vec3 f11{ hx,  hy, z0};
     const camera::Vec3 f01{-hx,  hy, z0};
     addQuad(mesh, f00, f10, f11, f01, shadeFor({0, 0, 1}, 0.75f), kRepeats);
-    if (open) return mesh;
+    auto mapUV = [&]() {
+        for (size_t i=0; i<mesh.vertices.size(); ++i) {
+            auto& v=mesh.vertices[i];
+            const size_t face=i/4;
+            v.uv[0]=(face<4 ? v.pos[0] : v.pos[1])/20.0f;
+            v.uv[1]=-(face<2 ? v.pos[1] : v.pos[2])/20.0f;
+        }
+    };
+    if (open) { mapUV(); return mesh; }
 
     const camera::Vec3 c00{-hx, -hy, z1};
     const camera::Vec3 c10{ hx, -hy, z1};
@@ -579,6 +587,7 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
     addQuad(mesh, f11, c11, c01, f01, shadeFor({0, -1, 0}, 0.87f), kRepeats);  // +Y (hinten)
     addQuad(mesh, f01, c01, c00, f00, shadeFor({1, 0, 0}, 0.78f), kRepeats);   // -X
     addQuad(mesh, f10, c10, c11, f11, shadeFor({-1, 0, 0}, 0.78f), kRepeats);  // +X
+    mapUV();
     return mesh;
 }
 
@@ -734,6 +743,7 @@ float valueNoise(int x, int y, unsigned seed) {
 
 uint32_t wallColourOf(WallTexture kind) {
     switch (kind) {
+        case WallTexture::Tile: return rgba(160, 160, 160);
         case WallTexture::Stucco: return rgba(144, 140, 115);
         case WallTexture::Dirt:   return rgba(128, 84, 55);
         case WallTexture::Brick:  return rgba(129, 96, 73);
@@ -787,6 +797,11 @@ std::vector<unsigned char> buildWallTexture(WallTexture kind, int size,
                     const float coarse = valueNoise(x / 8, y / 8, 2);
                     const float fine = valueNoise(x / 2, y / 2, 3);
                     shade = 0.74f + coarse * 0.36f + fine * 0.18f;
+                    break;
+                }
+                case WallTexture::Tile: {
+                    const int seam = std::max(1, size / 64);
+                    shade = (x < seam || y < seam || x >= size-seam || y >= size-seam) ? 0.48f : 1.0f;
                     break;
                 }
                 case WallTexture::Stucco: {

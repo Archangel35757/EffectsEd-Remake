@@ -135,7 +135,7 @@ struct Settings {
     // Vorher stand hier 0, also gar keine Textur. Der Raum bekam damit die
     // Wandfarbe des Themas, und bei einem dunklen Thema war das ein grünlicher
     // Kasten — im Vergleich mit Ravens Fassung fiel das sofort auf.
-    int roomTexture = 3;
+    int roomTexture = 4;
 
     // Mit welcher Ansicht startet das Programm?
     //

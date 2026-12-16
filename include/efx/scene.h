@@ -239,9 +239,11 @@ class WindPennant {
 public:
     WindPennant();
     Mesh advance(const wind::Field& field, const camera::Vec3& foot,
-                    float gravity, float seconds, uint32_t poleColour, uint32_t clothColour);
+                    float gravity, float seconds, uint32_t poleColour, uint32_t clothColour,
+                    float worldScale=10.0f);
 private:
-    camera::Vec3 nodes_[13], previous_[13], lastFoot_;
+    static constexpr int Segments=64;
+    camera::Vec3 nodes_[Segments+1], base_[Segments+1], air_[Segments+1], lastFoot_;
     float phase_, accumulator_;
     bool initialized_;
 };

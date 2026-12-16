@@ -290,40 +290,66 @@ LineSet buildAxes(float lengthUnits, uint32_t x, uint32_t y, uint32_t z) {
 
 WindPennant::WindPennant() : phase_(0), accumulator_(0), initialized_(false) {}
 Mesh WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
-                             float gravity,float seconds,uint32_t poleColour,uint32_t clothColour) {
+                             float gravity,float seconds,uint32_t poleColour,uint32_t clothColour,
+                             float worldScale) {
     const camera::Vec3 top=foot+camera::Vec3{0,0,40};
-    constexpr float segment=40.0f/12.0f;
-    if (!initialized_ || camera::length(foot-lastFoot_)>0.001f) {
-        for (int i=0;i<=12;++i) nodes_[i]=previous_[i]=top+camera::Vec3{0,0,-segment*i};
+    constexpr int n=Segments;
+    constexpr float segment=40.0f/n, tau=6.28318530718f, dt=1.0f/120;
+    const float unitsPerMph=std::max(1.0f,worldScale)*1.46666667f;
+    if (!initialized_) {
+        for (int i=0;i<=n;++i) {
+            nodes_[i]=base_[i]=top+camera::Vec3{0,0,-segment*i};
+            air_[i]={};
+        }
         lastFoot_=foot; initialized_=true; accumulator_=0;
     }
-    accumulator_+=std::clamp(seconds,0.0f,0.1f);
-    constexpr float dt=1.0f/120;
-    while (accumulator_>=dt) {
+    // Moving the probe translates the pinned cloth, even while frozen.
+    const auto shift=foot-lastFoot_;
+    for(int i=0;i<=n;++i) { nodes_[i]=nodes_[i]+shift; base_[i]=base_[i]+shift; }
+    lastFoot_=foot;
+    if (!field.frozen()) accumulator_+=std::clamp(seconds,0.0f,0.1f);
+    while (!field.frozen() && accumulator_>=dt) {
         accumulator_-=dt;
-        const wind::Vec sample(top.x,top.y,top.z);
-        const auto w=field.velocity(&sample);
-        const float speed=camera::length({w.x,w.y,w.z});
-        phase_+=dt*(2+std::min(speed,4000.0f)*0.015f);
-        nodes_[0]=previous_[0]=top;
-        for (int i=1;i<=12;++i) {
+        float mean=0;
+        for(int i=0;i<=n;++i) {
             const auto p=nodes_[i]; const wind::Vec at(p.x,p.y,p.z);
-            const auto local=field.velocity(&at);
-            const camera::Vec3 air{local.x,local.y,local.z};
-            const camera::Vec3 velocity=(p-previous_[i])*(1/dt);
-            const camera::Vec3 rel=air-velocity;
-            const float drag=std::min(camera::length(rel)*0.035f,12.0f);
-            auto side=camera::normalise(camera::cross(air,{0,0,1}));
-            const float flutter=std::min(camera::length(air),2000.0f)*0.2f*std::sin(phase_-i*0.7f);
-            const auto accel=rel*drag+camera::Vec3{0,0,gravity}+side*flutter;
-            previous_[i]=p; nodes_[i]=p+velocity*(dt*0.985f)+accel*(dt*dt);
+            const auto w=field.velocity(&at);
+            air_[i]=air_[i]+(camera::Vec3{w.x,w.y,w.z}-air_[i])*(1-std::exp(-dt*12));
+            mean+=camera::length(air_[i])/unitsPerMph;
         }
-        // A pinned, inextensible chain. Project each segment forward;
-        // never change the configured fabric length with wind or world scale.
-        for (int i=1;i<=12;++i) {
-            auto d=nodes_[i]-nodes_[i-1];
-            if (camera::length(d)<1e-5f) d={0,0,-1};
-            nodes_[i]=nodes_[i-1]+camera::normalise(d)*segment;
+        mean/=n+1;
+        // Integrate phase, never multiply the current speed by absolute time.
+        phase_=std::fmod(phase_+tau*std::min(mean,100.0f)*0.12f*dt,tau);
+        camera::Vec3 oldBase[n+1];
+        for(int i=0;i<=n;++i) oldBase[i]=base_[i];
+        nodes_[0]=base_[0]=top;
+        float spatial=0;
+        camera::Vec3 previousOffset{};
+        for(int i=1;i<=n;++i) {
+            const auto air=(air_[i-1]+air_[i])*0.5f;
+            const float speed=camera::length(air);
+            const float mph=speed/unitsPerMph;
+            // Smoothly align each inextensible segment with local drag and gravity.
+            const auto force=air*(speed*0.035f)+camera::Vec3{0,0,gravity};
+            auto target=camera::length(force)>1e-5f?camera::normalise(force):camera::Vec3{0,0,-1};
+            auto old=oldBase[i]-oldBase[i-1];
+            if(camera::length(old)<1e-5f) old=target;
+            auto direction=camera::normalise(camera::normalise(old)*0.90f+target*0.10f);
+            if(camera::length(direction)<1e-5f) direction=target;
+            base_[i]=base_[i-1]+direction*segment;
+            spatial+=tau*std::min(mph*0.15f,15.0f)/n;
+            const float u=float(i)/n;
+            // Bounded inverse amplitude above 5 mph, smooth onset below it.
+            const float t=std::clamp(mph/5.0f,0.0f,1.0f);
+            const float amplitude=4.0f*t*t*(3-2*t)*5.0f/std::max(5.0f,mph);
+            auto side=camera::cross(direction,{0,0,1});
+            if(camera::length(side)<1e-4f) side=camera::cross(direction,{1,0,0});
+            side=camera::normalise(side);
+            const auto offset=side*(amplitude*u*u*std::sin(spatial-phase_));
+            auto delta=direction*segment+offset-previousOffset;
+            if(camera::length(delta)<1e-5f) delta=direction;
+            nodes_[i]=nodes_[i-1]+camera::normalise(delta)*segment;
+            previousOffset=offset;
         }
     }
     Mesh mesh;
@@ -334,10 +360,18 @@ Mesh WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
         const camera::Vec3 q{radius*std::cos(b),radius*std::sin(b),0};
         addQuad(mesh,foot+p,foot+q,top+q,top+p,poleColour,1);
     }
-    for(int i=0;i<12;++i) {
-        const float w0=10.0f*(1-i/12.0f);
-        const float w1=10.0f*(1-(i+1)/12.0f);
-        const camera::Vec3 down0{0,0,-w0}, down1{0,0,-w1};
+    for(int i=0;i<n;++i) {
+        const float w0=10.0f*(1-float(i)/n);
+        const float w1=10.0f*(1-float(i+1)/n);
+        auto widthDirection=[&](int j) {
+            if(j==0) return camera::Vec3{0,0,-1};
+            const auto tangent=camera::normalise(nodes_[j]-nodes_[j-1]);
+            const camera::Vec3 down{0,0,-1};
+            auto d=down-tangent*camera::dot(down,tangent);
+            if(camera::length(d)<1e-4f) d={1,0,0};
+            return camera::normalise(d);
+        };
+        const auto down0=widthDirection(i)*w0, down1=widthDirection(i+1)*w1;
         addQuad(mesh,nodes_[i],nodes_[i+1],nodes_[i+1]+down1,nodes_[i]+down0,clothColour,1);
     }
     return mesh;

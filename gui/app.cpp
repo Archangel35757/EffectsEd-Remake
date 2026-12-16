@@ -1158,18 +1158,10 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                 gridSize.groundHalfY = settings_.terrainLength * 0.5f;
                 gridSize.floorZ = settings_.terrainElevation;
             }
-            const theme::Color gridColour = wallColourOverridden_
-                ? theme::Color{wallColour_[0], wallColour_[1], wallColour_[2], 1.0f}
-                : palette.roomWall;
-            // Neutral contrast derived from theme luminance, not axis hue.
-            const float lum = 0.2126f*gridColour.r + 0.7152f*gridColour.g + 0.0722f*gridColour.b;
-            const float target = lum > 0.65f ? 0.0f : 1.0f;
-            const auto neutral = [&](float t) {
-                const float v = lum + (target-lum)*t;
-                return packColour({v,v,v,1.0f});
-            };
+            // Reference colors are independent of the authored surface.
             gridLines_ = scene::buildReferenceGrid(gridSize, intervals,
-                neutral(0.22f), neutral(0.48f), neutral(0.73f), enclosed);
+                scene::rgba(155, 155, 155, 180), scene::rgba(65, 65, 65),
+                scene::rgba(65, 65, 65), enclosed);
             gridDirty_ = false;
         }
     }
@@ -1239,7 +1231,35 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         renderer->setCulling(render::Cull::None);
         renderer->setAlphaTest(0);
         renderer->setLights(nullptr, 0);
+        // Recompute the display color from the authored base, never from a
+        // previously shaded vertex. Both backends consume this same buffer.
+        const uint32_t baseColour = settings_.terrainColourOverride
+            ? packColour({settings_.terrainColour[0], settings_.terrainColour[1],
+                          settings_.terrainColour[2], 1.0f})
+            : (settings_.terrainMaterial.empty() ? scene::rgba(150, 150, 150) : 0xFFFFFFFFu);
+        const camera::Vec3 sunDir{settings_.sunDirection[0], settings_.sunDirection[1],
+                                  settings_.sunDirection[2]};
+        const float light = settings_.sunEnabled
+            ? scene::sunLambert({0, 0, 1}, sunDir, settings_.sunAmbient) : 1.0f;
+        const float ppu = innerH * std::fabs(proj[5]) /
+            (2.0f * std::max(0.01f, camera_.distance()));
+        const float fade = std::clamp((settings_.terrainSpacing * ppu - 4.0f) / 12.0f, 0.0f, 1.0f);
+        const uint32_t alpha = settings_.terrainWireframe
+            ? static_cast<uint32_t>(64.0f * fade + 0.5f) : 255u;
+        const auto channel = [&](int shift) {
+            return static_cast<uint32_t>(((baseColour >> shift) & 255u) * light + 0.5f);
+        };
+        const uint32_t displayColour = channel(0) | (channel(8) << 8) |
+                                       (channel(16) << 16) | (alpha << 24);
+        if (terrainMesh_.vertices.front().colour != displayColour) {
+            for (auto& vertex : terrainMesh_.vertices) vertex.colour = displayColour;
+            ++terrainRevision_;
+        }
         renderer->setFill(settings_.terrainWireframe ? render::Fill::Wireframe : render::Fill::Solid);
+        if (settings_.terrainWireframe) {
+            renderer->setBlend(render::Blend::AlphaBlend);
+            renderer->setDepthWrite(false);
+        }
         const auto texture = !settings_.terrainMaterial.empty() && !settings_.terrainWireframe
             ? textureFor(renderer, settings_.terrainMaterial, elapsed * 0.001f)
             : render::kNoTexture;

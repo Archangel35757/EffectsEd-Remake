@@ -1421,7 +1421,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                     if(i==0) continue; // avoid three overlapping zero labels
                     const ImVec2 p=screen(i*step);
                     const ImVec2 q(p.x+n.x*5,p.y+n.y*5);
-                    dl->AddLine(ImVec2(p.x-n.x*3,p.y-n.y*3),q,ink);
+                    dl->AddLine(ImVec2(p.x-n.x*3,p.y-n.y*3),q,ink,2.0f);
                     char label[32]; std::snprintf(label,sizeof(label),"%+g",static_cast<double>(i*feet));
                     const ImVec2 sz=ImGui::CalcTextSize(label);
                     const ImVec2 at(q.x+n.x*4+(n.x<0?-sz.x:0), q.y+n.y*4-sz.y*0.5f);
@@ -1429,7 +1429,11 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                     bool free=box.x>=origin.x && box.y>=origin.y && box.z<=end.x && box.w<=end.y;
                     for(const auto& r:occupied)
                         if(box.x<r.z && box.z>r.x && box.y<r.w && box.w>r.y) {free=false;break;}
-                    if(free){dl->AddText(at,ink,label);occupied.push_back(box);}
+                    if(free){
+                        dl->AddText(at,ink,label);
+                        dl->AddText(ImVec2(at.x+0.65f,at.y),ink,label);
+                        occupied.push_back(box);
+                    }
                 }
             }
             dl->PopClipRect();

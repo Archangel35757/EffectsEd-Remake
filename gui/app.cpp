@@ -1147,7 +1147,9 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                                     (2.0f * std::max(0.01f, camera_.distance()));
         const bool enclosed = settings_.roomStyle == 0;
         const auto previous = gridDirty_ ? scene::GridIntervals{} : gridIntervals_;
-        const float minimum = settings_.worldScale == 10 ? 5.0f : (terrainActive ? 8.0f : 4.0f);
+        const float minimum = terrainActive
+            ? (settings_.worldScale == 10 ? 10.0f : 8.0f)
+            : (settings_.worldScale == 10 ? 5.0f : 4.0f);
         const auto intervals = scene::outdoorGridIntervals(
             enclosed ? minimum * 4.0f : settings_.worldScale * settings_.gridMajorFeet(),
             enclosed ? 4 : settings_.gridSubdivision(), settings_.drawMinorGrid,

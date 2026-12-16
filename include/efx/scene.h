@@ -200,7 +200,7 @@ void appendWireEdges(const Mesh& mesh, std::vector<Vertex>& out);
 struct GridIntervals { float major = 0, minor = 0; };
 GridIntervals roomGridIntervals(float pixelsPerUnit, float previousMinor = 5);
 GridIntervals outdoorGridIntervals(float major, int base, bool minors,
-                                   float pixelsPerUnit, GridIntervals previous = {});
+                                   float pixelsPerUnit, GridIntervals previous = {}, float minimumMinor = 0);
 LineSet buildReferenceGrid(const RoomSize& size, GridIntervals intervals,
                            uint32_t minor, uint32_t major, uint32_t zero, bool walls);
 int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous);

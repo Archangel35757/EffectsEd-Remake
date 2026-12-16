@@ -750,7 +750,9 @@ void windTimingGraph(const wind::Zone& z,bool local) {
 }
 }
 void App::drawWindDialog() {
-    if(showWindDialog_){ImGui::OpenPopup("###wind");showWindDialog_=false;}
+    static layout::Settings before;
+    static bool editBefore=false;
+    if(showWindDialog_){before=settings_;editBefore=editWindZones_;ImGui::OpenPopup("###wind");showWindDialog_=false;}
     const ImVec2 work=ImGui::GetMainViewport()->WorkSize;
     ImGui::SetNextWindowSize(ImVec2(std::min(580.0f,work.x-20),std::min(680.0f,work.y-20)),ImGuiCond_Appearing);
     windDialogOpen_=ImGui::BeginPopupModal((std::string(tr(Str::DialogWind))+"###wind").c_str(),nullptr);
@@ -909,9 +911,16 @@ void App::drawWindDialog() {
     shared::dragFloatFinite(tr(Str::WindUIGravity),&settings_.windGravity,10,-10000,10000,"%.1f");
     ImGui::TextDisabled(tr(Str::WindUIDragPennant));
     if(changed){windFieldDirty_=true;windPreviewRefresh_=true;}
+    if(windPreviewRefresh_){previewDirty_=true;windPreviewRefresh_=false;}
     if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0))){
         ImGui::CloseCurrentPopup();windDialogOpen_=false;
         if(windPreviewRefresh_){previewDirty_=true;windPreviewRefresh_=false;}
+    }
+    ImGui::SameLine();
+    if(ImGui::Button(tr(Str::MsgCancel),ImVec2(120,0))) {
+        settings_=before; editWindZones_=editBefore;
+        windFieldDirty_=true; previewDirty_=true; windPreviewRefresh_=false;
+        ImGui::CloseCurrentPopup(); windDialogOpen_=false;
     }
     ImGui::EndPopup();
 }
@@ -1104,7 +1113,9 @@ void App::drawPickerDialog() {
 }
 
 void App::drawSunDialog() {
+    static layout::Settings before;
     if (showSunDialog_) {
+        before=settings_;
         ImGui::OpenPopup("###sun");
         showSunDialog_ = false;
     }
@@ -1164,6 +1175,15 @@ void App::drawSunDialog() {
 
     ImGui::Separator();
     if (ImGui::Button(tr(Str::MsgOk), ImVec2(120, 0))) ImGui::CloseCurrentPopup();
+    ImGui::SameLine();
+    if (ImGui::Button(tr(Str::MsgCancel), ImVec2(120,0))) {
+        settings_.sunEnabled=before.sunEnabled;
+        settings_.drawSunDisc=before.drawSunDisc;
+        settings_.sunAmbient=before.sunAmbient;
+        for(int i=0;i<3;++i) settings_.sunDirection[i]=before.sunDirection[i];
+        geometryDirty_=true;
+        ImGui::CloseCurrentPopup();
+    }
     ImGui::EndPopup();
 }
 

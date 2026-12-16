@@ -190,10 +190,10 @@ GridIntervals roomGridIntervals(float pixelsPerUnit, float previousMinor) {
 }
 
 GridIntervals outdoorGridIntervals(float major, int base, bool minors,
-                                   float pixelsPerUnit, GridIntervals previous) {
+                                   float pixelsPerUnit, GridIntervals previous, float minimumMinor) {
     if (!(major > 0) || !std::isfinite(major) ||
         !(pixelsPerUnit > 0) || !std::isfinite(pixelsPerUnit)) return {};
-    base = base == 8 ? 8 : 10;
+    base = base == 4 ? 4 : (base == 8 ? 8 : 10);
     // Integer multiples preserve the artist's origin-anchored major lattice.
     float visible = major;
     if (previous.major >= major && previous.major <= major * 65536 &&
@@ -206,11 +206,11 @@ GridIntervals outdoorGridIntervals(float major, int base, bool minors,
     while (visible > major && visible * 0.5f >= major &&
            visible * 0.5f * pixelsPerUnit >= 5) visible *= 0.5f;
     if (!minors || visible > major) return {visible, 0};
-    const float steps[] = {major / base, major / (base == 8 ? 4 : 5),
+    const float steps[] = {major / base, major / (base == 4 ? 2 : (base == 8 ? 4 : 5)),
                            major / 2, 0};
     int i = 0;
     for (int k = 0; k < 4; ++k) if (steps[k] == previous.minor) i = k;
-    while (i < 3 && steps[i] * pixelsPerUnit < 8) ++i;
+    while (i < 3 && (steps[i] < minimumMinor || steps[i] * pixelsPerUnit < 12)) ++i;
     while (i > 0 && steps[i-1] * pixelsPerUnit >= 12) --i;
     return {visible, steps[i]};
 }

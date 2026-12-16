@@ -234,11 +234,11 @@ LineSet buildAxes(float lengthUnits, uint32_t x, uint32_t y, uint32_t z);
 //     der Kamera, obwohl sie stillsteht.
 //
 // Beides löst dieselbe Änderung: die Fahne gehört an den Rand.
-// Editor wind probe. Fixed 40-unit pole and 24-unit inextensible centerline.
+// Editor wind probe. Fixed 40-unit pole and 40-unit inextensible centerline.
 class WindPennant {
 public:
     WindPennant();
-    LineSet advance(const wind::Field& field, const camera::Vec3& foot,
+    Mesh advance(const wind::Field& field, const camera::Vec3& foot,
                     float gravity, float seconds, uint32_t poleColour, uint32_t clothColour);
 private:
     camera::Vec3 nodes_[13], previous_[13], lastFoot_;

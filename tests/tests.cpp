@@ -3770,19 +3770,19 @@ void testScene() {
 
         // --- Sonnenscheibe -------------------------------------------------
         const Mesh disc = buildSunDisc(sun, 4000.0f, 120.0f, rgba(255, 250, 220));
-        check(disc.vertices.size() == 4, "die Scheibe ist ein Viereck");
+        check(disc.vertices.size() == 257 && disc.indices.size() == 1344, "circular sun with four radial rings");
         efx::camera::Vec3 centre{};
         for (const auto& v : disc.vertices) {
             centre = centre + efx::camera::Vec3{v.pos[0], v.pos[1], v.pos[2]};
         }
-        centre = centre * 0.25f;
+        centre = centre * (1.0f / static_cast<float>(disc.vertices.size()));
         check(efx::camera::dot(efx::camera::normalise(centre), sun) > 0.99f,
               "sie steht in Sonnenrichtung");
         check(efx::camera::length(centre) < 4000.0f,
               "und innerhalb der Kuppel, sonst flackert sie gegen den Himmel");
         check(buildSunDisc({0, 0, 0}, 4000.0f, 100.0f, 0).vertices.empty(),
               "ohne Sonnenrichtung keine Scheibe");
-        check(buildSunDisc({0, 0, 1}, 4000.0f, 100.0f, 0).vertices.size() == 4,
+        check(buildSunDisc({0, 0, 1}, 4000.0f, 100.0f, 0).vertices.size() == 257,
               "Sonne im Zenit ergibt trotzdem eine Scheibe");
     }
 

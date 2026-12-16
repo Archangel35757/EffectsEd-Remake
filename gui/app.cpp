@@ -1410,7 +1410,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                 const ImVec2 n(-dy/len,dx/len);
                 const auto c=colours[axis];
                 const ImU32 ink=ImGui::GetColorU32(ImVec4(c.r,c.g,c.b,0.82f));
-                dl->AddLine(a,b,ink,1.0f);
+                dl->AddLine(a,b,ink,2.0f);
                 const float candidates[]={0.25f,0.5f,1,2,5,10,20,50,100,200,500,1000,2000,5000};
                 float feet=candidates[13];
                 for(float v:candidates) if(v*scale*px>=34 && (right-left)/(v*scale)<200) {feet=v;break;}

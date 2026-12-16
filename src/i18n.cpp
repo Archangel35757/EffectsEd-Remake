@@ -322,6 +322,7 @@ const Entry kTable[] = {
     {"Brick", "Ziegel", "砖块", "レンガ"},  // TextureBrick
     {"Dirt", "Erde", "泥土", "土"},  // TextureDirt
     {"Stucco", "Putz", "灰泥", "スタッコ"},  // TextureStucco
+    {"Tile", "Fliesen", "瓷砖", "タイル"},  // TextureTile
     {"Effect Rendering", "Effektdarstellung", "特效渲染", "エフェクト描画"},  // ViewRenderOptions
     {"Textured", "Texturiert", "带纹理", "テクスチャあり"},  // RenderTextured
     {"Wireframe", "Drahtgitter", "线框", "ワイヤーフレーム"},  // RenderWireframe

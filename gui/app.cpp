@@ -256,6 +256,14 @@ void App::rebuildGeometry() {
     roomMesh_ = scene::buildRoomLit(roomSize_, worldScale, packColour(wall), style,
                                     sun, settings_.sunAmbient,
                                     settings_.sunEnabled, true);
+    // Room/Ground UVs are world-aligned. The three legacy textures repeat
+    // every 80 units; Tile follows the scale-specific major grid lattice.
+    const bool tile = settings_.roomTexture == static_cast<int>(scene::WallTexture::Tile);
+    const float repeat = tile ? (worldScale == 10.0f ? 20.0f : 16.0f) : 80.0f;
+    for (auto& vertex : roomMesh_.vertices) {
+        vertex.uv[0] *= 20.0f / repeat;
+        vertex.uv[1] *= 20.0f / repeat;
+    }
 
     // Himmel und Sonne nur draussen. Der Radius liegt weit hinter dem Raum,
     // aber deutlich vor der fernen Ebene — sonst wird die Kuppel weggeklippt.
@@ -956,7 +964,8 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             camera_.setWorldScale(settings_.worldScale);
         }
     }
-    if (geometryDirty_ || settings_.worldScale != lastWorldScale_) {
+    if (geometryDirty_ || settings_.worldScale != lastWorldScale_ ||
+        wallTextureKind_ != settings_.roomTexture) {
         rebuildGeometry();
         if (camera_.distance() <= 0.0f) camera_.reset(settings_.worldScale);
     }

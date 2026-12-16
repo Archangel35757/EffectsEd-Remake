@@ -1027,12 +1027,14 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     }
     if (!overdraw && !sunMesh_.vertices.empty()) {
         renderer->setCulling(render::Cull::None);
+        renderer->setBlend(render::Blend::AlphaBlend);
         renderer->drawTriangles(
             reinterpret_cast<const render::Vertex*>(sunMesh_.vertices.data()),
             static_cast<int>(sunMesh_.vertices.size()), sunMesh_.indices.data(),
             static_cast<int>(sunMesh_.indices.size()), render::kNoTexture);
     }
 
+    renderer->setBlend(render::Blend::Opaque);
     if (terrainSky) renderer->setCamera(view.data(), proj.data());
 
     // Die Wandtextur. Gerechnet statt geladen — das Original liefert

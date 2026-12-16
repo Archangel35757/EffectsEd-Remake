@@ -313,6 +313,7 @@ S = [
  ("TextureBrick","Brick", "Ziegel", "砖块", "レンガ"),
  ("TextureDirt","Dirt", "Erde", "泥土", "土"),
  ("TextureStucco","Stucco", "Putz", "灰泥", "スタッコ"),
+ ("TextureTile","Tile", "Fliesen", "瓷砖", "タイル"),
  ("ViewRenderOptions","Effect Rendering", "Effektdarstellung", "特效渲染", "エフェクト描画"),
  ("RenderTextured","Textured", "Texturiert", "带纹理", "テクスチャあり"),
  ("RenderWireframe","Wireframe", "Drahtgitter", "线框", "ワイヤーフレーム"),

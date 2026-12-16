@@ -97,7 +97,7 @@ struct RoomSize {
 // Entfernung zu geben, reicht ein Muster vollkommen.
 //
 // Ergebnis ist RGBA, `size` × `size` Bildpunkte, nahtlos kachelbar.
-enum class WallTexture { None, Brick, Dirt, Stucco };
+enum class WallTexture { None, Brick, Dirt, Stucco, Tile };
 
 std::vector<unsigned char> buildWallTexture(WallTexture kind, int size,
                                             uint32_t baseColour);

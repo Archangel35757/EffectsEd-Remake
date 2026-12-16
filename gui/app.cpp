@@ -1035,12 +1035,55 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             static_cast<int>(skyMesh_.indices.size()), render::kNoTexture);
     }
     if (!overdraw && !sunMesh_.vertices.empty()) {
-        renderer->setCulling(render::Cull::None);
-        renderer->setBlend(render::Blend::AlphaBlend);
-        renderer->drawTriangles(
-            reinterpret_cast<const render::Vertex*>(sunMesh_.vertices.data()),
-            static_cast<int>(sunMesh_.vertices.size()), sunMesh_.indices.data(),
-            static_cast<int>(sunMesh_.indices.size()), render::kNoTexture);
+        // Rebuild the existing concentric rings in the camera plane. A
+        // tangent disc on the sky sphere stretches under off-axis projection.
+        // Keep its projected centre, on-axis angular size and ring colours.
+        auto sunView = view;
+        if (terrainSky) sunView[12] = sunView[13] = sunView[14] = 0.0f;
+        const auto& c = sunMesh_.vertices.front();
+        const float x = c.pos[0], y = c.pos[1], z = c.pos[2];
+        const float cx = sunView[0]*x + sunView[4]*y + sunView[8]*z + sunView[12];
+        const float cy = sunView[1]*x + sunView[5]*y + sunView[9]*z + sunView[13];
+        const float cz = sunView[2]*x + sunView[6]*y + sunView[10]*z + sunView[14];
+        const float distance = std::sqrt(cx*cx + cy*cy + cz*cz);
+        const float skyDistance = std::sqrt(x*x + y*y + z*z);
+        if (cz < -0.001f && distance > 0.001f && skyDistance > 0.001f) {
+            auto disc = sunMesh_;
+            const float elevation = std::asin(std::clamp(z / skyDistance, -1.0f, 1.0f));
+            const float t = std::clamp(elevation / 0.261799388f, 0.0f, 1.0f);
+            const float flatten = 0.82f + 0.18f*t*t*(3.0f-2.0f*t);
+            // Orient the flattening along projected world vertical, including
+            // camera roll. At the zenith flattening is unity.
+            float ux = sunView[8] - cx/cz*sunView[10];
+            float uy = sunView[9] - cy/cz*sunView[10];
+            const float ul = std::sqrt(ux*ux + uy*uy);
+            if (ul > 0.00001f) { ux /= ul; uy /= ul; }
+            else { ux = 0.0f; uy = 1.0f; }
+            const float factor = -cz / distance;
+            disc.vertices[0].pos[0] = cx;
+            disc.vertices[0].pos[1] = cy;
+            disc.vertices[0].pos[2] = cz;
+            for (size_t i = 1; i < disc.vertices.size(); ++i) {
+                auto& v = disc.vertices[i];
+                const float dx = v.pos[0]-x, dy = v.pos[1]-y, dz = v.pos[2]-z;
+                const float radius = std::sqrt(dx*dx+dy*dy+dz*dz)*factor;
+                const float angle = 6.28318530718f * float((i-1)%64) / 64.0f;
+                const float h = radius*std::cos(angle);
+                const float k = radius*std::sin(angle)*flatten;
+                v.pos[0] = cx + uy*h + ux*k;
+                v.pos[1] = cy - ux*h + uy*k;
+                v.pos[2] = cz;
+            }
+            const camera::Matrix identity = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+            renderer->setCamera(identity.data(), proj.data());
+            renderer->setCulling(render::Cull::None);
+            renderer->setBlend(render::Blend::AlphaBlend);
+            renderer->drawTriangles(
+                reinterpret_cast<const render::Vertex*>(disc.vertices.data()),
+                static_cast<int>(disc.vertices.size()), disc.indices.data(),
+                static_cast<int>(disc.indices.size()), render::kNoTexture);
+            renderer->setCamera(sunView.data(), proj.data());
+        }
     }
 
     renderer->setBlend(render::Blend::Opaque);

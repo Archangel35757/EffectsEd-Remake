@@ -687,20 +687,34 @@ Mesh buildSunDisc(const camera::Vec3& sunDirection, float radiusUnits,
     right = camera::normalise(right) * discSize;
     const camera::Vec3 up = camera::normalise(camera::cross(right, toSun)) * discSize;
 
-    const auto base = static_cast<uint16_t>(mesh.vertices.size());
-    const camera::Vec3 corners[4] = {centre - right - up, centre + right - up,
-                                     centre + right + up, centre - right + up};
-    for (int i = 0; i < 4; ++i) {
+    // A circular disc with concentric alpha-faded rings, shared by both renderers.
+    constexpr int segments = 64;
+    const auto emit = [&](const camera::Vec3& p, uint32_t c) {
         Vertex v{};
-        v.pos[0] = corners[i].x;
-        v.pos[1] = corners[i].y;
-        v.pos[2] = corners[i].z;
-        v.colour = colour;
+        v.pos[0] = p.x; v.pos[1] = p.y; v.pos[2] = p.z;
+        v.colour = c;
         mesh.vertices.push_back(v);
+    };
+    emit(centre, colour);
+    const float radii[] = {0.94f, 1.0f, 1.65f, 2.4f};
+    const unsigned alpha[] = {255, 220, 45, 0};
+    for (int ring = 0; ring < 4; ++ring) {
+        const uint32_t c = (colour & 0x00FFFFFFu) |
+            (((colour >> 24) * alpha[ring] / 255u) << 24);
+        for (int i = 0; i < segments; ++i) {
+            const float angle = 6.28318530718f * i / segments;
+            emit(centre + (right * std::cos(angle) + up * std::sin(angle)) * radii[ring], c);
+        }
     }
-    for (uint16_t offset : {uint16_t{0}, uint16_t{2}, uint16_t{1},
-                            uint16_t{0}, uint16_t{3}, uint16_t{2}}) {
-        mesh.indices.push_back(static_cast<uint16_t>(base + offset));
+    for (int i = 0; i < segments; ++i) {
+        const int j = (i + 1) % segments;
+        mesh.indices.insert(mesh.indices.end(), {uint16_t(0), uint16_t(1+j), uint16_t(1+i)});
+        for (int ring = 0; ring < 3; ++ring) {
+            const uint16_t a = uint16_t(1 + ring*segments + i);
+            const uint16_t b = uint16_t(1 + ring*segments + j);
+            const uint16_t c = uint16_t(a + segments), d = uint16_t(b + segments);
+            mesh.indices.insert(mesh.indices.end(), {a,b,c,b,d,c});
+        }
     }
     return mesh;
 }

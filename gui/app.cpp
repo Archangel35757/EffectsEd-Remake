@@ -1303,11 +1303,15 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     }
     if (settings_.drawWindVector) {
         const theme::Palette& palette=activeTheme(settings_).palette;
-        windLines_=windPennant_.advance(windField_,
+        const auto pennant=windPennant_.advance(windField_,
             {settings_.windFlagPos[0],settings_.windFlagPos[1],settings_.windFlagPos[2]},
             settings_.windGravity,ImGui::GetIO().DeltaTime,
-            packColour(flagHovered_||draggingFlag_?palette.text:palette.textDim),packColour(palette.accent));
-        if(!windLines_.vertices.empty()) renderer->drawLines(reinterpret_cast<const render::Vertex*>(windLines_.vertices.data()),static_cast<int>(windLines_.vertices.size()),1.0f);
+            packColour(flagHovered_||draggingFlag_?palette.text:palette.textDim),scene::rgba(255,255,255));
+        renderer->setCulling(render::Cull::None);
+        renderer->setBlend(render::Blend::Opaque);
+        renderer->drawTriangles(reinterpret_cast<const render::Vertex*>(pennant.vertices.data()),
+            static_cast<int>(pennant.vertices.size()), pennant.indices.data(),
+            static_cast<int>(pennant.indices.size()), render::kNoTexture);
     }
 
     // Die Partikel. Nach dem Raum, damit sie davor liegen — je Shaderstufe

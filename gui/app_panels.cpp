@@ -264,8 +264,8 @@ void App::drawMenuBar() {
             // Fehlschluss aus der falschen Fundstelle.
             const Str labels[] = {Str::TextureNone, Str::TextureBrick,
                                   Str::TextureDirt, Str::TextureStucco};
-            for (int i = 0; i < 4; ++i) {
-                if (ImGui::MenuItem(tr(labels[i]), nullptr,
+            for (int i = 0; i < 5; ++i) {
+                if (ImGui::MenuItem(i == 4 ? "Tile" : tr(labels[i]), nullptr,
                                     settings_.roomTexture == i)) {
                     settings_.roomTexture = i;
                     // Die Eckpunktfarbe des Raums haengt daran: mit Textur

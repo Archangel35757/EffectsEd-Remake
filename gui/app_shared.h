@@ -232,18 +232,30 @@ inline bool vSliderFloatFinite(const char* label, const ImVec2& size, float* v, 
     const float before=*v;
     const ImGuiID id=ImGui::GetID(label);
     bool changed=commitTyped(label,v,[&](float* x){
-        const float original=*x;
         const bool typing=ImGui::TempInputIsActive(id);
-        const bool slide=ImGui::VSliderFloat(label,size,x,lo,hi,format,flags);
-        if(typing || (ImGui::IsItemHovered() && ImGui::GetIO().KeyCtrl &&
-                     ImGui::IsMouseClicked(ImGuiMouseButton_Left))) {
-            *x=original;
-            const ImRect bb(ImGui::GetItemRectMin(),ImGui::GetItemRectMax());
+        const ImVec2 pos=ImGui::GetCursorScreenPos();
+        const ImRect bb(pos,ImVec2(pos.x+size.x,pos.y+size.y));
+        if(typing) {
+            ImGui::ItemSize(size);
+            ImGui::ItemAdd(bb,id);
             return ImGui::TempInputScalar(bb,id,label,ImGuiDataType_Float,x,format,&lo,&hi);
         }
+        const float original=*x;
+        const bool slide=ImGui::VSliderFloat(label,size,x,lo,hi,"",flags);
+        if(ImGui::IsItemHovered() && ImGui::GetIO().KeyCtrl &&
+           ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            *x=original;
+            return ImGui::TempInputScalar(bb,id,label,ImGuiDataType_Float,x,format,&lo,&hi);
+        }
+        char value[64];
+        ImFormatString(value,sizeof(value),format,*x);
+        const ImVec2 ts=ImGui::CalcTextSize(value);
+        ImGui::GetWindowDrawList()->AddText(ImVec2(pos.x+(size.x-ts.x)*0.5f,pos.y+ImGui::GetStyle().FramePadding.y),
+            ImGui::GetColorU32(ImGuiCol_Text),value);
         return slide;
     });
-    changed|=sliderMouse(label,v,lo,hi,true,flags,fine,coarse);
+    if(!ImGui::TempInputIsActive(id))
+        changed|=sliderMouse(label,v,lo,hi,true,flags,fine,coarse);
     return changed&&keepFinite(v,&before,1,lo,hi);
 }
 

@@ -377,7 +377,7 @@ Settings Settings::fromIni(const std::string& text) {
             s.gridMajorFeetSetting = 0;
     }
     if (s.orientation < 0 || s.orientation > 5) s.orientation = 0;
-    if (s.roomTexture < 0 || s.roomTexture > 3) s.roomTexture = 0;
+    if (s.roomTexture < 0 || s.roomTexture > 4) s.roomTexture = 0;
     s.updateRenderMode();
     // Ein Nullvektor waere keine Richtung; dann lieber die Voreinstellung.
     if (s.windDirection[0] == 0.0f && s.windDirection[1] == 0.0f &&

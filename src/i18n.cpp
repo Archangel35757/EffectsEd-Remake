@@ -183,7 +183,7 @@ const Entry kTable[] = {
     {"Tessellation spacing", "Rasterabstand", "细分间距", "分割間隔"},  // TerrainSpacing
     {"Preview shader/texture", "Vorschau-Shader/Textur", "预览着色器/纹理", "プレビューシェーダー/テクスチャ"},  // TerrainMaterial
     {"Surface color", "Oberflächenfarbe", "表面颜色", "表面色"},  // TerrainColour
-    {"Automatic surface color", "Automatische Oberflächenfarbe", "自动表面颜色", "自動表面色"},  // TerrainAutoColour
+    {"Automatic surface color (No Tint)", "Automatische Oberflächenfarbe (ohne Tönung)", "自动表面颜色（无色调）", "自動表面色（色調補正なし）"},  // TerrainAutoColour
     {"Browse...", "Durchsuchen...", "浏览...", "参照..."},  // TerrainBrowse
     {"Clear material", "Material entfernen", "清除材质", "マテリアルを解除"},  // TerrainClearMaterial
     {"Choose terrain shader/texture", "Gelände-Shader/Textur auswählen", "选择地形着色器/纹理", "地形シェーダー/テクスチャを選択"},  // TerrainChooseMaterial
@@ -490,7 +490,7 @@ const Entry kTable[] = {
     {"32 units/foot", "32 Einheiten/Fuß", "32 单位/英尺", "32 単位/フィート"},  // Scale32
     {"48 units/foot", "48 Einheiten/Fuß", "48 单位/英尺", "48 単位/フィート"},  // Scale48
     {"64 units/foot", "64 Einheiten/Fuß", "64 单位/英尺", "64 単位/フィート"},  // Scale64
-    {"8 units/foot (Q3)", "8 Einheiten/Fuß (Q3)", "8 单位/英尺 (Q3)", "8 単位/フィート (Q3)"},  // Scale8
+    {"8 units/foot (Radiant)", "8 Einheiten/Fuß (Radiant)", "8 单位/英尺 (Radiant)", "8 単位/フィート (Radiant)"},  // Scale8
     {"Playback Settings", "Wiedergabe-Einstellungen", "播放设置", "再生設定"},  // DialogPlayback
     {"Repeat Mode", "Wiederholung", "循环模式", "繰り返しモード"},  // PlaybackRepeatMode
     {"Play once", "Einmal abspielen", "播放一次", "一度だけ再生"},  // PlaybackOnce

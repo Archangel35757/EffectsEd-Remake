@@ -332,6 +332,7 @@ enum class Str {
     TextureBrick,
     TextureDirt,
     TextureStucco,
+    TextureTile,
     ViewRenderOptions,
     RenderTextured,
     RenderWireframe,

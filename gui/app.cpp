@@ -1159,10 +1159,15 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         const float minimum = terrainActive
             ? (settings_.worldScale == 10 ? 10.0f : 8.0f)
             : (settings_.worldScale == 10 ? 5.0f : 4.0f);
-        const auto intervals = scene::outdoorGridIntervals(
-            enclosed ? minimum * 4.0f : settings_.worldScale * settings_.gridMajorFeet(),
-            enclosed ? 4 : settings_.gridSubdivision(), settings_.drawMinorGrid,
-            pixelsPerUnit, previous, minimum);
+        // Legacy Room and Ground share the same origin-anchored lattice as
+        // acoustic Tile. Terrain/Ocean retains its independent adaptive grid.
+        const bool legacyGrid = !terrainActive;
+        const float major = legacyGrid ? minimum * 4.0f
+            : settings_.worldScale * settings_.gridMajorFeet();
+        const auto intervals = legacyGrid
+            ? scene::GridIntervals{major, settings_.drawMinorGrid ? minimum : 0.0f}
+            : scene::outdoorGridIntervals(major, settings_.gridSubdivision(),
+                settings_.drawMinorGrid, pixelsPerUnit, previous, minimum);
         if (gridDirty_ || intervals.major != gridIntervals_.major ||
             intervals.minor != gridIntervals_.minor) {
             gridIntervals_ = intervals;

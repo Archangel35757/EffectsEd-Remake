@@ -219,13 +219,6 @@ void App::drawMenuBar() {
         ImGui::MenuItem(tr(Str::ViewDrawGrid), nullptr, &settings_.drawGrid);
         hint(Str::HintDrawGrid);
         ImGui::MenuItem(tr(Str::ViewDrawRulers), nullptr, &settings_.drawRulers);
-        if (ImGui::MenuItem(tr(Str::ViewGridSettings), nullptr, false,
-                            settings_.roomStyle == 1 || settings_.roomStyle == 3)) {
-            gridDraftBase_ = settings_.gridSubdivision();
-            gridDraftFeet_ = settings_.gridMajorFeet();
-            gridDraftMinor_ = settings_.drawMinorGrid;
-            showGridSettings_ = true;
-        }
         ImGui::MenuItem(tr(Str::ViewWindVector), nullptr, &settings_.drawWindVector);
         hint(Str::HintWind);
         ImGui::MenuItem(tr(Str::WindUIDrawZones),nullptr,&settings_.drawWindZones);
@@ -250,37 +243,41 @@ void App::drawMenuBar() {
                     fitTerrainPending_ = false;
                 }
             }
-            ImGui::EndMenu();
-        }
-        if (ImGui::BeginMenu(tr(Str::ViewTexturedRoom), settings_.roomStyle == 0 || settings_.roomStyle == 1)) {
-            // Reihenfolge wie im Original — aus der MENUE-Ressource, nicht
-            // aus der Reihenfolge der Dateinamen:
-            //
-            //     32883 No Texture   32884 Brick   32885 Dirt   32886 Stucco
-            //
-            // Ich hatte sie zwischenzeitlich umgedreht, weil die Dateinamen
-            // im Binary als `stucco, dirt, brick, none` stehen. Das ist die
-            // Ladereihenfolge des Programms, nicht die Anzeige — ein
-            // Fehlschluss aus der falschen Fundstelle.
-            const Str labels[] = {Str::TextureNone, Str::TextureBrick,
-                                  Str::TextureDirt, Str::TextureStucco, Str::TextureTile};
-            for (int i = 0; i < 5; ++i) {
-                if (ImGui::MenuItem(tr(labels[i]), nullptr,
-                                    settings_.roomTexture == i)) {
-                    settings_.roomTexture = i;
-                    // Die Eckpunktfarbe des Raums haengt daran: mit Textur
-                    // weiss, ohne die Wandfarbe des Themas. Ohne dieses
-                    // Merkzeichen wechselt die Textur, die Faerbung aber
-                    // erst beim naechsten Anlass.
-                    geometryDirty_ = true;
+            if (ImGui::BeginMenu(tr(Str::ViewTexturedRoom), settings_.roomStyle == 0 || settings_.roomStyle == 1)) {
+                // Reihenfolge wie im Original — aus der MENUE-Ressource, nicht
+                // aus der Reihenfolge der Dateinamen:
+                //
+                //     32883 No Texture   32884 Brick   32885 Dirt   32886 Stucco
+                //
+                // Ich hatte sie zwischenzeitlich umgedreht, weil die Dateinamen
+                // im Binary als `stucco, dirt, brick, none` stehen. Das ist die
+                // Ladereihenfolge des Programms, nicht die Anzeige — ein
+                // Fehlschluss aus der falschen Fundstelle.
+                const Str labels[] = {Str::TextureNone, Str::TextureBrick,
+                                      Str::TextureDirt, Str::TextureStucco, Str::TextureTile};
+                for (int i = 0; i < 5; ++i) {
+                    if (ImGui::MenuItem(tr(labels[i]), nullptr,
+                                        settings_.roomTexture == i)) {
+                        settings_.roomTexture = i;
+                        // Die Eckpunktfarbe des Raums haengt daran: mit Textur
+                        // weiss, ohne die Wandfarbe des Themas. Ohne dieses
+                        // Merkzeichen wechselt die Textur, die Faerbung aber
+                        // erst beim naechsten Anlass.
+                        geometryDirty_ = true;
+                    }
                 }
+                ImGui::EndMenu();
             }
             ImGui::EndMenu();
         }
+        if (ImGui::MenuItem(tr(Str::ViewGridSettings), nullptr, false,
+                            settings_.roomStyle == 1 || settings_.roomStyle == 3)) {
+            gridDraftBase_ = settings_.gridSubdivision();
+            gridDraftFeet_ = settings_.gridMajorFeet();
+            gridDraftMinor_ = settings_.drawMinorGrid;
+            showGridSettings_ = true;
+        }
         if (ImGui::MenuItem(tr(Str::TerrainProperties))) showTerrainDialog_ = true;
-        if (ImGui::MenuItem(tr(Str::TerrainFit), nullptr, false,
-                            settings_.roomStyle == 3 && renderer_ && renderer_->supportsTerrain()))
-            fitTerrainPending_ = true;
         if (ImGui::MenuItem((std::string(tr(Str::DialogSun))+"...").c_str())) showSunDialog_ = true;
         if (ImGui::MenuItem((std::string(tr(Str::DialogWind))+"...").c_str())) showWindDialog_ = true;
         ImGui::Separator();

@@ -1248,6 +1248,10 @@ void App::drawTerrainDialog() {
     if (!renderer_ || !renderer_->supportsTerrain())
         ImGui::TextUnformatted(tr(Str::TerrainGLOnly));
     if (terrainInvalid_) ImGui::TextUnformatted(tr(Str::TerrainInvalid));
+    ImGui::BeginDisabled(settings_.roomStyle != 3 || !renderer_ || !renderer_->supportsTerrain());
+    if (ImGui::Button(tr(Str::TerrainFit))) fitTerrainPending_ = true;
+    ImGui::EndDisabled();
+    ImGui::Separator();
     if (ImGui::Button(tr(Str::MsgOk))) {
         const bool bounds = terrainDraft_.width <= 65536.0f &&
             terrainDraft_.length <= 65536.0f && terrainDraft_.spacing >= 0.01f &&

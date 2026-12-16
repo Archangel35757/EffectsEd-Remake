@@ -171,12 +171,12 @@ const Entry kTable[] = {
     {"Play Effect", "Effekt abspielen", "播放特效", "エフェクトを再生"},  // ToolPlay
     {"Pause Time", "Zeit anhalten", "暂停时间", "時間を一時停止"},  // ToolPause
     {"Stop", "Anhalten", "停止", "停止"},  // ToolStop
-    {"Environment", "Umgebung", "环境", "環境"},  // ViewRoomStyle
+    {"Room Options", "Raumoptionen", "房间选项", "部屋オプション"},  // ViewRoomStyle
     {"Enclosed room", "Geschlossener Raum", "封闭房间", "閉じた部屋"},  // RoomEnclosed
     {"Ground and sky", "Boden und Himmel", "地面和天空", "地面と空"},  // RoomOpenSky
     {"Nothing", "Nichts", "无", "なし"},  // RoomNone
     {"Tessellated terrain/ocean and sky", "Tesselliertes Gelände/Meer und Himmel", "细分地形/海洋与天空", "分割地形/海洋と空"},  // RoomTerrainSky
-    {"Terrain/Ocean Properties...", "Gelände-/Meereigenschaften...", "地形/海洋属性...", "地形/海洋プロパティ..."},  // TerrainProperties
+    {"Terrain/Ocean Settings...", "Gelände-/Meereinstellungen...", "地形/海洋设置...", "地形/海洋設定..."},  // TerrainProperties
     {"Width (X)", "Breite (X)", "宽度 (X)", "幅 (X)"},  // TerrainWidth
     {"Length (Y)", "Länge (Y)", "长度 (Y)", "長さ (Y)"},  // TerrainLength
     {"Elevation (Z)", "Höhe (Z)", "高度 (Z)", "高さ (Z)"},  // TerrainElevation
@@ -191,7 +191,7 @@ const Entry kTable[] = {
     {"Fit Terrain/Ocean", "Gelände/Meer einpassen", "适应地形/海洋", "地形/海洋に合わせる"},  // TerrainFit
     {"Invalid or oversized terrain.", "Ungültiges oder zu großes Gelände.", "地形无效或过大。", "無効または過大な地形。"},  // TerrainInvalid
     {"Terrain preview is unavailable on this renderer.", "Geländevorschau ist mit diesem Renderer nicht verfügbar.", "此渲染器不支持地形预览。", "このレンダラーでは地形プレビューを利用できません。"},  // TerrainGLOnly
-    {"Sun and Sky", "Sonne und Himmel", "太阳与天空", "太陽と空"},  // DialogSun
+    {"Sun and Sky Settings", "Sonnen- und Himmeleinstellungen", "太阳与天空设置", "太陽と空の設定"},  // DialogSun
     {"Sunlight", "Sonnenlicht", "阳光", "太陽光"},  // SunEnabled
     {"Direction to the sun", "Richtung zur Sonne", "朝向太阳的方向", "太陽の方向"},  // SunDirection
     {"Ambient light", "Grundhelligkeit", "环境光", "環境光"},  // SunAmbient
@@ -323,7 +323,7 @@ const Entry kTable[] = {
     {"Dirt", "Erde", "泥土", "土"},  // TextureDirt
     {"Stucco", "Putz", "灰泥", "スタッコ"},  // TextureStucco
     {"Tile", "Fliesen", "瓷砖", "タイル"},  // TextureTile
-    {"Effect Rendering", "Effektdarstellung", "特效渲染", "エフェクト描画"},  // ViewRenderOptions
+    {"EFX Effect Rendering", "EFX-Effektdarstellung", "EFX 特效渲染", "EFX エフェクト描画"},  // ViewRenderOptions
     {"Textured", "Texturiert", "带纹理", "テクスチャあり"},  // RenderTextured
     {"Wireframe", "Drahtgitter", "线框", "ワイヤーフレーム"},  // RenderWireframe
     {"Overdraw", "Überzeichnung", "过度绘制", "オーバードロー"},  // RenderOverdraw
@@ -352,7 +352,7 @@ const Entry kTable[] = {
     {"%s contains nothing efxed can use (no effects, shaders, images, sounds or models).", "%s enthält nichts, was efxed verwenden kann (keine Effekte, Shader, Bilder, Klänge oder Modelle).", "%s 中没有 efxed 可用的内容（没有效果、着色器、图像、声音或模型）。", "%s には efxed で使えるものがありません（エフェクト、シェーダー、画像、サウンド、モデルなし）。"},  // ArchiveEmpty
     {"%d effects from the archive", "%d Effekte aus dem Archiv", "归档中的 %d 个特效", "アーカイブ内の %d 件のエフェクト"},  // Pk3Loaded
     {"Effect browser", "Effektbrowser", "特效浏览器", "エフェクトブラウザー"},  // BrowserTitle
-    {"Effect browser…", "Effektbrowser…", "特效浏览器…", "エフェクトブラウザー…"},  // BrowserOpen
+    {"EFX Effect Browser...", "EFX-Effektbrowser...", "EFX 特效浏览器...", "EFX エフェクトブラウザー..."},  // BrowserOpen
     {"Filter", "Filter", "筛选", "フィルター"},  // BrowserFilter
     {"%d of %d effects", "%d von %d Effekten", "%d / %d 个特效", "%d / %d 件のエフェクト"},  // BrowserCount
     {"No effects found. Set a game path first.", "Keine Effekte gefunden. Erst einen Spielpfad setzen.", "未找到特效。请先设置游戏路径。", "エフェクトが見つかりません。先にゲームパスを設定してください。"},  // BrowserEmpty

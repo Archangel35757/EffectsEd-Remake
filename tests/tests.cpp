@@ -3495,6 +3495,20 @@ void testScene() {
     std::cout << "== Testraum ==\n";
     using namespace efx::scene;
 
+    for (float scale : {8.0f, 10.0f, 16.0f}) {
+        const RoomSize aligned = RoomSize::forWorldScale(scale);
+        const float tile = scale == 10.0f ? 20.0f : 16.0f;
+        check(aligned.halfX == 160.0f && aligned.halfY == 240.0f &&
+              aligned.height() == 160.0f, "Approved room dimensions");
+        check(aligned.floorZ == (scale == 10.0f ? -20.0f : -16.0f),
+              "Scale-specific floor elevation");
+        for (float boundary : {aligned.halfX, aligned.halfY, aligned.floorZ, aligned.ceilingZ}) {
+            check(std::fmod(boundary, tile) == 0.0f, "Room boundary on tile grid");
+            check(std::fmod(boundary, scale) == 0.0f, "Room boundary on nominal foot ruler");
+        }
+        check(aligned.groundHalfX == 400.0f && aligned.groundHalfY == 600.0f,
+              "Preserve outdoor dimensions");
+    }
     RoomSize size;
     const float worldScale = 16.0f;
 
@@ -3519,10 +3533,10 @@ void testScene() {
         minY = std::min(minY, v.pos[1]);
         maxY = std::max(maxY, v.pos[1]);
     }
-    check(std::fabs(minX + 120.0f) < 0.01f && std::fabs(maxX - 120.0f) < 0.01f,
-          "Revised room width: x -120..120");
-    check(std::fabs(minY + 160.0f) < 0.01f && std::fabs(maxY - 160.0f) < 0.01f,
-          "Revised room depth: y -160..160");
+    check(std::fabs(minX + 160.0f) < 0.01f && std::fabs(maxX - 160.0f) < 0.01f,
+          "Revised room width: x -160..160");
+    check(std::fabs(minY + 240.0f) < 0.01f && std::fabs(maxY - 240.0f) < 0.01f,
+          "Revised room depth: y -240..240");
     check(std::fabs(minZ + 20.0f) < 0.01f, "Boden wie im Original bei z = -20");
     check(std::fabs(maxZ - 140.0f) < 0.01f, "Revised ceiling z = 140");
     // Der Raum haengt nicht vom Weltmassstab ab (das Original verschiebt nur

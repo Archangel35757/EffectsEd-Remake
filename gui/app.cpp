@@ -218,6 +218,8 @@ uint32_t packColour(const theme::Color& c, float scale = 1.0f) {
 void App::rebuildGeometry() {
     const theme::Palette& p = activeTheme(settings_).palette;
     const float worldScale = settings_.worldScale;
+    roomSize_ = scene::RoomSize::forWorldScale(worldScale);
+    if (worldScale != lastWorldScale_) previewDirty_ = true;
 
     // Liegt eine Wandtextur an, traegt SIE die Farbe.
     //

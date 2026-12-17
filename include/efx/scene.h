@@ -75,8 +75,8 @@ struct LineSet {
 struct RoomSize {
     // Revised enclosed preview room: 240 x 320 x 160, floor unchanged.
     // Ground extents remain independent.
-    float halfX = 200.0f;
-    float halfY = 280.0f;
+    float halfX = 160.0f;
+    float halfY = 240.0f;
     float floorZ = -20.0f;
     float ceilingZ = 140.0f;
     // Ohne Raum (Draw Room aus): eine grosse Bodenflaeche auf Bodenhoehe.
@@ -84,6 +84,15 @@ struct RoomSize {
     float groundHalfY = 600.0f;
     // Gitter im Drahtgittermodus: 20 Einheiten je Feld auf jeder Flaeche
     // (das Handbuch sagt "one foot", gemessen sind es 20 Einheiten).
+    static RoomSize forWorldScale(float scale) {
+        RoomSize size;
+        if (scale == 8.0f || scale == 16.0f) {
+            size.floorZ = -16.0f;
+            size.ceilingZ = 144.0f;
+        }
+        return size;
+    }
+
     float height() const { return ceilingZ - floorZ; }
     float centreZ() const { return (floorZ + ceilingZ) * 0.5f; }
 };

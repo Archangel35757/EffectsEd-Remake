@@ -64,13 +64,48 @@ int main() {
     efx::scene::WindPennant flag;
     Field still;
     const auto mesh=flag.advance(still,{0,0,0},-800,1.0f/60,0xffffffffu,0xffffffffu);
-    if(mesh.vertices.size()!=80 || mesh.indices.size()!=120)++failures;
+    if(mesh.vertices.size()!=288 || mesh.indices.size()!=432) {
+        std::fprintf(stderr,"Unexpected pennant mesh size\n"); ++failures;
+    }
     else {
         near(mesh.vertices[0].pos[2],0,"pole base");
         near(mesh.vertices[2].pos[2],40,"fixed pole top");
         near(mesh.vertices[0].pos[0],0.65f,"pole radius");
         near(mesh.vertices[32].pos[2]-mesh.vertices[35].pos[2],10,"fabric root width");
-        near(mesh.vertices[77].pos[2],0,"fabric length in still air");
+        near(mesh.vertices[285].pos[2],0,"fabric length in still air");
+    }
+    // Check the pinned hoist, inextensible upper edge and steady-wind motion.
+    Field steady; steady.add(Zone::constant(Vec(147,0,0)));
+    efx::scene::WindPennant moving;
+    auto tick=[&](const Field& field) {
+        return moving.advance(field,{0,0,0},-800,1.0f/60,0xffffffffu,0xffffffffu);
+    };
+    for(int i=0;i<240;++i) tick(steady);
+    const auto before=tick(steady);
+    auto after=before;
+    for(int i=0;i<15;++i) after=tick(steady);
+    near(after.vertices[32].pos[2],40,"moving hoist top");
+    near(after.vertices[35].pos[2],30,"moving hoist bottom");
+    float length=0, motion=0;
+    for(int i=32;i<288;i+=4) {
+        const auto& p=after.vertices[i].pos;
+        const auto& q=after.vertices[i+1].pos;
+        length+=std::sqrt((p[0]-q[0])*(p[0]-q[0])+(p[1]-q[1])*(p[1]-q[1])+(p[2]-q[2])*(p[2]-q[2]));
+        motion+=std::fabs(p[1]-before.vertices[i].pos[1]);
+    }
+    near(length,40,"inextensible pennant edge");
+    if(!(motion>0.01f)) { std::fprintf(stderr,"Steady wind must flutter\n"); ++failures; }
+    steady.setFrozen(true);
+    const auto frozen=tick(steady);
+    for(size_t i=0;i<after.vertices.size();++i)
+        for(int j=0;j<3;++j) near(frozen.vertices[i].pos[j],after.vertices[i].pos[j],"frozen pennant");
+    Field localOnly; localOnly.add(Zone::local(Vec(-100,-100,-100),Vec(100,100,100),Vec(147,0,0)));
+    efx::scene::WindPennant localFlag;
+    auto localMesh=mesh;
+    for(int i=0;i<240;++i)
+        localMesh=localFlag.advance(localOnly,{0,0,0},-800,1.0f/60,0xffffffffu,0xffffffffu);
+    if(!(localMesh.vertices[285].pos[0]>10)) {
+        std::fprintf(stderr,"Local wind must extend pennant\n"); ++failures;
     }
     // Forecast and path queries must be deterministic under scrubbing.
     Field variableField;variableField.add(Zone(Variable));

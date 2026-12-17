@@ -222,9 +222,6 @@ void App::drawMenuBar() {
         ImGui::MenuItem(tr(Str::ViewWindVector), nullptr, &settings_.drawWindVector);
         hint(Str::HintWind);
         ImGui::MenuItem(tr(Str::WindUIDrawZones),nullptr,&settings_.drawWindZones);
-        if(ImGui::MenuItem(tr(Str::WindUIEditZones),nullptr,&editWindZones_)){
-            if(editWindZones_)settings_.drawWindZones=true;
-        }
         ImGui::MenuItem(tr(Str::WindUIDrawVectors),nullptr,&settings_.drawAirflowVectors);
         if(ImGui::MenuItem(tr(Str::WindUIResetPennant))) for(float& v:settings_.windFlagPos)v=0;
         ImGui::Separator();
@@ -280,6 +277,9 @@ void App::drawMenuBar() {
         if (ImGui::MenuItem(tr(Str::TerrainProperties))) showTerrainDialog_ = true;
         if (ImGui::MenuItem((std::string(tr(Str::DialogSun))+"...").c_str())) showSunDialog_ = true;
         if (ImGui::MenuItem((std::string(tr(Str::DialogWind))+"...").c_str())) showWindDialog_ = true;
+        if(ImGui::MenuItem(tr(Str::WindUIEditZones),nullptr,&editWindZones_)){
+            if(editWindZones_)settings_.drawWindZones=true;
+        }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr(Str::ViewRenderOptions))) {
             // Drei unabhaengige Schalter wie im Original; Overdraw sperrt die

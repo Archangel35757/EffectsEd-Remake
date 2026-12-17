@@ -255,7 +255,7 @@ void App::rebuildGeometry() {
 
     roomMesh_ = scene::buildRoomLit(roomSize_, worldScale, packColour(wall), style,
                                     sun, settings_.sunAmbient,
-                                    settings_.sunEnabled, true);
+                                    settings_.sunEnabled && style != scene::RoomStyle::OpenSky, true);
     // Room/Ground UVs are world-aligned. The three legacy textures repeat
     // every 80 units; Tile follows the scale-specific major grid lattice.
     const bool tile = settings_.roomTexture == static_cast<int>(scene::WallTexture::Tile);
@@ -267,7 +267,7 @@ void App::rebuildGeometry() {
 
     // Himmel und Sonne nur draussen. Der Radius liegt weit hinter dem Raum,
     // aber deutlich vor der fernen Ebene — sonst wird die Kuppel weggeklippt.
-    if (style == scene::RoomStyle::OpenSky || style == scene::RoomStyle::TerrainSky) {
+    if (style == scene::RoomStyle::TerrainSky) {
         const float radius = 250.0f * worldScale;
         skyMesh_ = scene::buildSky(radius, sun, packColour(p.skyHorizon),
                                    packColour(p.skyZenith), packColour(p.sunGlow));

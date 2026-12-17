@@ -173,7 +173,7 @@ const Entry kTable[] = {
     {"Stop", "Anhalten", "停止", "停止"},  // ToolStop
     {"Room Options", "Raumoptionen", "房间选项", "部屋オプション"},  // ViewRoomStyle
     {"Enclosed room", "Geschlossener Raum", "封闭房间", "閉じた部屋"},  // RoomEnclosed
-    {"Ground and sky", "Boden und Himmel", "地面和天空", "地面と空"},  // RoomOpenSky
+    {"Floor Only", "Nur Boden", "仅地面", "床のみ"},  // RoomOpenSky
     {"Nothing", "Nichts", "无", "なし"},  // RoomNone
     {"Tessellated terrain/ocean and sky", "Tesselliertes Gelände/Meer und Himmel", "细分地形/海洋与天空", "分割地形/海洋と空"},  // RoomTerrainSky
     {"Terrain/Ocean Settings...", "Gelände-/Meereinstellungen...", "地形/海洋设置...", "地形/海洋設定..."},  // TerrainProperties
@@ -317,7 +317,7 @@ const Entry kTable[] = {
     {"Playback", "Wiedergabe", "播放", "再生"},  // ToolbarPlayback
     {"World", "Welt", "世界", "ワールド"},  // ToolbarWorld
     {"Status Bar", "Statusleiste", "状态栏", "ステータスバー"},  // ViewStatusBar
-    {"Room/Ground Appearance", "Raum-/Bodenoberfläche", "房间/地面外观", "部屋/地面の外観"},  // ViewTexturedRoom
+    {"Textured Room", "Texturierter Raum", "纹理房间", "テクスチャ付きの部屋"},  // ViewTexturedRoom
     {"No Texture", "Ohne Textur", "无纹理", "テクスチャなし"},  // TextureNone
     {"Brick", "Ziegel", "砖块", "レンガ"},  // TextureBrick
     {"Dirt", "Erde", "泥土", "土"},  // TextureDirt

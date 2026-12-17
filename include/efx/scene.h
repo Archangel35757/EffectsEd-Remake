@@ -75,8 +75,8 @@ struct LineSet {
 struct RoomSize {
     // Revised enclosed preview room: 240 x 320 x 160, floor unchanged.
     // Ground extents remain independent.
-    float halfX = 120.0f;
-    float halfY = 160.0f;
+    float halfX = 200.0f;
+    float halfY = 280.0f;
     float floorZ = -20.0f;
     float ceilingZ = 140.0f;
     // Ohne Raum (Draw Room aus): eine grosse Bodenflaeche auf Bodenhoehe.

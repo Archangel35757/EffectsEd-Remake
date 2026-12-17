@@ -274,12 +274,9 @@ Matrix Orbit::viewMatrix() const {
 Matrix Orbit::projectionMatrix(float aspect, bool zeroToOneDepth) const {
     if (aspect <= 0.0f) aspect = 1.0f;
 
-    // Nahe Ebene am Weltmassstab ausrichten: bei 16 Einheiten je Fuss ist ein
-    // Zoll etwa 1.3 Einheiten, und naeher will niemand heran. Eine zu kleine
-    // nahe Ebene verschenkt Tiefengenauigkeit und laesst weit entfernte
-    // Flaechen flackern.
-    const float nearPlane = 0.05f * worldScale_;
-    const float farPlane = 600.0f * worldScale_;
+    // Fixed world-unit clipping distances, independent of the authoring scale.
+    const float nearPlane = 0.1f;
+    const float farPlane = 10000.0f;
 
     const float f = 1.0f / std::tan(fov_ * 0.5f * kDegToRad);
     Matrix m{};

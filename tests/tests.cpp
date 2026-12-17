@@ -2877,8 +2877,8 @@ void testCamera() {
     {
         Orbit depthCam;
         depthCam.reset(16.0f);
-        const float nearPlane = 0.05f * 16.0f;
-        const float farPlane = 600.0f * 16.0f;
+        const float nearPlane = 0.1f;
+        const float farPlane = 10000.0f;
 
         auto depthAt = [&](const Matrix& projection, float distance) {
             // Punkt auf der Blickachse, dann perspektivisch teilen.
@@ -2887,6 +2887,18 @@ void testCamera() {
             const float clipW = -z;
             return clipZ / clipW;
         };
+
+        // Clipping distances are fixed in world units for every authoring scale.
+        for (float scale : {8.0f, 10.0f, 16.0f}) {
+            depthCam.reset(scale);
+            const Matrix scaleGl = depthCam.projectionMatrix(1.0f, false);
+            const Matrix scaleD3d = depthCam.projectionMatrix(1.0f, true);
+            check(std::fabs(depthAt(scaleGl, nearPlane) + 1.0f) < 1e-3f &&
+                  std::fabs(depthAt(scaleGl, farPlane) - 1.0f) < 1e-3f &&
+                  std::fabs(depthAt(scaleD3d, nearPlane)) < 1e-3f &&
+                  std::fabs(depthAt(scaleD3d, farPlane) - 1.0f) < 1e-3f,
+                  "feste Clipping-Ebenen bei allen Weltmassstaeben");
+        }
 
         const Matrix gl = depthCam.projectionMatrix(1.0f, false);
         check(std::fabs(depthAt(gl, nearPlane) + 1.0f) < 1e-3f,
@@ -2916,8 +2928,8 @@ void testCamera() {
         //
         // Ich hatte behauptet, die vordere Haelfte der Szene werde
         // weggeklippt. Das ist falsch, und die Zahlen sagen es: die
-        // OpenGL-Tiefe wird null bei 2*f*n/(f+n) — hier 1.6 Einheiten, also
-        // gut einen halben Zoll vor der Kamera. Geklippt wird nur dieser
+        // OpenGL-Tiefe wird null bei 2*f*n/(f+n) — hier knapp 0.2 Einheiten
+        // vor der Kamera. Geklippt wird nur dieser
         // schmale Streifen.
         //
         // Der wirkliche Verlust ist die Genauigkeit: die Haelfte des

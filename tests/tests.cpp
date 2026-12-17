@@ -3527,7 +3527,7 @@ void testScene() {
     }
     // Gemessen am Original (Disassembly + Fotos, agentA ROOM-GEOMETRY.md):
     // Legacy: x -100..100, y -140..140, floor -20, ceiling 60.
-    // WP2B: x -120..120, y -160..160, floor -20, ceiling 140.
+    // WP2B: x -160..160, y -240..240, WARS floor -20, ceiling 140.
     float minY = 1e9f, maxY = -1e9f;
     for (const auto& v : room.vertices) {
         minY = std::min(minY, v.pos[1]);
@@ -3634,7 +3634,7 @@ void testScene() {
     for (float step : {0.0f, 10.0f, 5.0f, 2.0f, 1.0f}) {
         const auto fixed = buildReferenceGrid(size, {20,step}, minor,major,zero,true);
         const int cell = step > 0 ? static_cast<int>(step) : 20;
-        const int count = 4 * (240/cell+1 + 320/cell+1 + 160/cell+1);
+        const int count = 4 * (320/cell+1 + 480/cell+1 + 160/cell+1);
         check(fixed.vertices.size() == static_cast<size_t>(count*2),
               "room grid covers six faces with complete cells");
         bool colors = true;
@@ -3648,12 +3648,12 @@ void testScene() {
     const auto roomCollision = efx::sim::roomPlanes(size.halfX,size.halfY,size.floorZ,size.ceilingZ);
     const auto floorHit = efx::sim::trace({0,0,0},{0,0,-40},roomCollision);
     const auto ceilingHit = efx::sim::trace({0,0,0},{0,0,160},roomCollision);
-    const auto wallXHit = efx::sim::trace({0,0,0},{140,0,0},roomCollision);
-    const auto wallYHit = efx::sim::trace({0,0,0},{0,180,0},roomCollision);
+    const auto wallXHit = efx::sim::trace({0,0,0},{200,0,0},roomCollision);
+    const auto wallYHit = efx::sim::trace({0,0,0},{0,280,0},roomCollision);
     check(floorHit.hit && std::fabs(floorHit.point.z+20)<0.01f &&
           ceilingHit.hit && std::fabs(ceilingHit.point.z-140)<0.01f &&
-          wallXHit.hit && std::fabs(wallXHit.point.x-120)<0.01f &&
-          wallYHit.hit && std::fabs(wallYHit.point.y-160)<0.01f,
+          wallXHit.hit && std::fabs(wallXHit.point.x-160)<0.01f &&
+          wallYHit.hit && std::fabs(wallYHit.point.y-240)<0.01f,
           "revised collision bounds match room geometry");
     check(roomGridIntervals(0.1f).minor == 0 && roomGridIntervals(1,5).minor == 10 &&
           roomGridIntervals(2,5).minor == 5 && roomGridIntervals(6,5).minor == 2 &&
@@ -11989,7 +11989,9 @@ void testWorldScaleSwitch() {
     const Vec3 eye = cam.position();
     const Vec3 away = cam.target() - eye;
     const float awayLength = length(away);
-    const Vec3 skyPoint = away * (250.0f * 64.0f / awayLength);
+    // The 64-unit scale is a synthetic camera stress case, not an editor scale.
+    // Test the largest supported editor sky (SOF2, 16 units/foot).
+    const Vec3 skyPoint = away * (250.0f * 16.0f / awayLength);
     const Vec3 inView = transformPoint(view, skyPoint);
     const float clipZ = projection[10] * inView.z + projection[14];
     const float clipW = -inView.z;

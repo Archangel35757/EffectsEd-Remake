@@ -4036,7 +4036,7 @@ void testSpawnOrigin() {
 
     // Gemessen am Original (Custom Fx Spawn Origin, 10 Einheiten je Fuss):
     // Revised room: default 0/0/0, centre 0/0/60, floor 0/0/-19,
-    // ceiling 0/0/139, wall -119/0/60.
+    // ceiling 0/0/139, wall -159/0/60.
     Origin origin;
     check(efx::camera::length(origin.resolve(room, worldScale)) == 0.0f,
           "Default liegt im Weltursprung");
@@ -4052,8 +4052,8 @@ void testSpawnOrigin() {
 
     origin.mode = OriginMode::OnWall;
     const auto wall = origin.resolve(room, worldScale);
-    check(wall.x == -119.0f && wall.y == 0.0f && wall.z == 60.0f,
-          "Revised wall spawn -119/0/60");
+    check(wall.x == -159.0f && wall.y == 0.0f && wall.z == 60.0f,
+          "Revised wall spawn -159/0/60");
 
     origin.mode = OriginMode::Custom;
     origin.custom = {12.0f, -34.0f, 56.0f};

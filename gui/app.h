@@ -360,6 +360,7 @@ private:
     void drawSpawnOriginDialog();
     void drawColourDialogs();
     void drawWindDialog();
+    void closeWindDialog(bool accept);
     void drawSunDialog();
     void drawTerrainDialog();
     void drawGridSettingsDialog();
@@ -661,10 +662,15 @@ private:
     camera::Vec3 windDragAnchor_, windDragAxis_, windDragPlanePoint_;
     wind::Zone windDragOriginal_;
     float windDragAxisStart_ = 0;
-    bool windDragVertical_ = false, windDragChanged_ = false;
+    bool windDragVertical_ = false, windDragChanged_ = false, windDragRotate_ = false;
+    bool windDragPlanarFallback_ = false;
     void updateWindZoneDrag(float width,float height);
     bool windLiveGraph_ = false;
     bool windDialogOpen_ = false;
+    layout::Settings windSettingsBefore_;
+    int windSelectionBefore_ = 0;
+    bool windLiveGraphBefore_ = false;
+    int focusWindZonePending_ = -1;
     double windHistoryElapsed_ = 0;
     std::vector<float> globalWindHistory_[3];
     std::vector<float> localWindHistory_[wind::Field::Capacity];

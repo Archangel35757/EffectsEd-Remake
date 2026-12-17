@@ -170,6 +170,29 @@ int main() {
     efx::scene::resizeWindZone(tube,8,-1000);
     near(tube.cylinder.radius,1,"minimum radius");
     if(tube.cylinder.core>=tube.cylinder.radius)++failures;
+    // Rotation keeps the base, radius and height fixed; the field follows
+    // the rotated axis (a native AABB cannot rotate).
+    const float height=tube.cylinder.height;
+    const auto origin=tube.cylinder.origin;
+    if(!efx::scene::rotateWindCylinder(tube,{-height,0,height}))++failures;
+    near(tube.cylinder.axis.x,0,"rotated axis x");
+    near(tube.cylinder.axis.z,1,"rotated axis z");
+    near(tube.cylinder.height,height,"rotation preserves height");
+    near(tube.cylinder.radius,1,"rotation preserves radius");
+    near(tube.cylinder.origin.x,origin.x,"rotation preserves base x");
+    near(tube.cylinder.origin.z,origin.z,"rotation preserves base z");
+    if(efx::scene::rotateWindCylinder(tube,{0,0,-height}))++failures;
+    if(efx::scene::rotateWindCylinder(box,{1,1,1}))++failures;
+    efx::camera::Vec3 center;float radius=0;
+    if(!efx::scene::windZoneBounds(tube,center,radius))++failures;
+    else {
+        near(center.x,origin.x,"cylinder focus x");
+        near(center.z,origin.z+height/2,"cylinder focus z");
+        near(radius,std::hypot(1.0f,height/2),"cylinder focus extent");
+    }
+    if(!efx::scene::windZoneBounds(box,center,radius))++failures;
+    else near(center.z,15,"box focus center");
+    if(efx::scene::windZoneBounds(Zone::constant(Vec()),center,radius))++failures;
     float param=0;
     if(!efx::scene::windAxisParameter({{5,-10,0},{0,1,0}},{0,0,0},{1,0,0},param))++failures;
     else near(param,5,"axis picking");

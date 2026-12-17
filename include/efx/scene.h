@@ -263,6 +263,11 @@ struct WindHandle { camera::Vec3 point, axis; int kind; };
 std::vector<WindHandle> windZoneHandles(const wind::Zone& zone);
 LineSet buildWindHandles(const wind::Zone& zone,float size,uint32_t colour);
 bool resizeWindZone(wind::Zone& zone,int handle,float delta);
+// Rotate a cylinder around its base by dragging its endpoint, keeping its
+// height and radius unchanged. AABB local SP zones remain axis-aligned.
+bool rotateWindCylinder(wind::Zone& zone,const camera::Vec3& endpointDelta);
+// Bounding sphere for viewport focus.
+bool windZoneBounds(const wind::Zone& zone,camera::Vec3& center,float& radius);
 bool windAxisParameter(const camera::Ray& ray,const camera::Vec3& anchor,
                        const camera::Vec3& axis,float& t);
 

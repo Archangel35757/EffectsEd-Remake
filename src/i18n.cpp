@@ -199,7 +199,7 @@ const Entry kTable[] = {
     {"Elevation", "Höhe", "高度", "高度"},  // SunElevation
     {"Compass direction", "Himmelsrichtung", "方位", "方位"},  // SunAzimuth
     {"Baked into the vertices — the preview has no lighting of its own", "In die Eckpunkte gebacken — die Vorschau hat keine eigene Beleuchtung", "烘焙到顶点中 — 预览本身没有光照", "頂点に焼き込み — プレビュー自体に照明はありません"},  // SunNote
-    {"Wind Settings", "Windeinstellungen", "风力设置", "風の設定"},  // DialogWind
+    {"Wind/Zone Settings", "Wind-/Zoneneinstellungen", "风力／风区设置", "風・ゾーン設定"},  // DialogWind
     {"Direction", "Richtung", "方向", "方向"},  // WindDirection
     {"Length", "Länge", "长度", "長さ"},  // WindSpeed
     {"Display only: the engine never evaluates wind for effects — the block is commented out in both branches", "Nur zur Anzeige: die Engine wertet Wind bei Effekten nirgends aus — der Block ist in beiden Zweigen auskommentiert", "仅用于显示：引擎从不为特效计算风 — 两个分支中该代码块均被注释", "表示のみ: エンジンはエフェクトに風を適用しません — 両ブランチでコメントアウト済み"},  // WindDeadNote
@@ -751,7 +751,7 @@ const Entry kTable[] = {
     {"Active zones: %d / %d", "Aktive Zonen: %d / %d", "活动风区：%d / %d", "有効ゾーン: %d / %d"},  // WindUICapacity
     {"Cylinder", "Zylinder", "圆柱", "円柱"},  // WindUICylinder
     {"Add AABB", "AABB hinzufügen", "添加 AABB", "AABB を追加"},  // WindUIAddBox
-    {"Add Cylinder", "Zylinder hinzufügen", "添加圆柱", "円柱を追加"},  // WindUIAddCylinder
+    {"Add Rankine Vortex", "Rankine-Wirbel hinzufügen", "添加兰金涡", "ランキン渦を追加"},  // WindUIAddCylinder
     {"Duplicate", "Duplizieren", "复制", "複製"},  // WindUIDuplicate
     {" Copy", " Kopie", " 副本", " コピー"},  // WindUICopySuffix
     {"Delete", "Löschen", "删除", "削除"},  // WindUIDelete
@@ -800,7 +800,7 @@ const Entry kTable[] = {
     {"Native SP AABB flow is constant.", "Native SP-AABB-Strömung ist konstant.", "原生 SP AABB 气流为恒定值。", "標準 SP AABB の流れは一定です。"},  // WindUIBoxConstant
     {"Draw Wind Zones", "Windzonen zeichnen", "绘制风区", "風ゾーンを表示"},  // WindUIDrawZones
     {"Edit Wind Zones", "Windzonen bearbeiten", "编辑风区", "風ゾーンを編集"},  // WindUIEditZones
-    {"Close dialog; drag center (XY), Shift-center (Z), or size handles.", "Dialog schließen; Mitte (XY), Umschalt+Mitte (Z) oder Größenmarken ziehen.", "关闭对话框；拖动中心（XY）、Shift+中心（Z）或尺寸控制点。", "ダイアログを閉じ、中心（XY）、Shift+中心（Z）、またはサイズハンドルをドラッグ。"},  // WindUIEditHint
+    {"Drag the center (XY), Shift+center (Z), or radius/height handles. Ctrl+drag the cylinder end to rotate.", "Mitte (XY), Umschalt+Mitte (Z) oder Radius-/Höhenmarken ziehen. Strg+Ziehen am Zylinderende dreht es.", "拖动中心（XY）、Shift+中心（Z）或半径／高度控制点。Ctrl+拖动圆柱端点以旋转。", "中心（XY）、Shift+中心（Z）、半径・高さハンドルをドラッグ。Ctrl+円柱端をドラッグして回転。"},  // WindUIEditHint
     {"Draw Airflow Vectors", "Strömungsvektoren zeichnen", "绘制气流向量", "気流ベクトルを表示"},  // WindUIDrawVectors
     {"Freeze Wind", "Wind einfrieren", "冻结风场", "風を固定"},  // WindUIFreeze
     {"Apply Wind to Effects (preview extension)", "Wind auf Effekte anwenden (Vorschauerweiterung)", "将风应用于特效（预览扩展）", "エフェクトに風を適用（プレビュー拡張）"},  // WindUIApplyEffects
@@ -814,6 +814,9 @@ const Entry kTable[] = {
     {"Wind preview extension enabled", "Windvorschauerweiterung aktiv", "风力预览扩展已启用", "風プレビュー拡張は有効"},  // WindUIPreviewOn
     {"Wind preview extension disabled", "Windvorschauerweiterung inaktiv", "风力预览扩展已禁用", "風プレビュー拡張は無効"},  // WindUIPreviewOff
     {"Wind path planning limit reached", "Planungsgrenze für Windbahnen erreicht", "已达到风力轨迹规划上限", "風軌道の計画上限に達しました"},  // WindUIPathLimit
+    {"Focus", "Fokussieren", "聚焦", "フォーカス"},  // WindUIFocus
+    {"Add Axial Flow", "Axialströmung hinzufügen", "添加轴向气流", "軸流を追加"},  // WindUIAddAxial
+    {"Axial Flow Cylinder", "Axialströmungszylinder", "轴向气流圆柱", "軸流円柱"},  // WindUIAxialCylinder
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == static_cast<size_t>(Str::Count),

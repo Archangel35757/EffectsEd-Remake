@@ -119,7 +119,8 @@ bool App::needsContinuousFrames() const {
     if (shake_.active()) return true;
     if (!texturesInFlight_.empty() || !readyTextures_.empty()) return true;
     if (jobs::pool().pendingMainTasks() > 0) return true;
-    if (pendingScreenshot_ != 0 || doc().pendingRestart || previewDirty_) return true;
+    if (pendingScreenshot_ != 0 || doc().pendingRestart || previewDirty_ ||
+        focusWindZonePending_>=0) return true;
     return false;
 }
 
@@ -401,6 +402,8 @@ void App::shutdown() {
     // laesst, bekommt einen Zugriff auf ein Objekt, das gerade zerfaellt —
     // und zwar nicht immer, sondern manchmal.
     settleTextureJobs();
+    // Closing the application without OK must not commit pending wind edits.
+    closeWindDialog(false);
 
     // Die Wiedergabe-Einstellungen zurueck in die Datei.
     settings_.playbackMode = static_cast<int>(playback_.mode);
@@ -630,7 +633,7 @@ void App::updateFlagDrag(float width, float height) {
     // Der Strahl von der Maus in die Welt und sein Schnitt mit dem Boden —
     // beides steht seit dieser Runde in efx::camera und ist dort geprueft.
     // Hier bleibt nur die Bedienung.
-    if (!settings_.drawWindVector || editWindZones_) {
+    if (!settings_.drawWindVector || (editWindZones_&&settings_.drawWindZones)) {
         flagHovered_ = false;
         draggingFlag_ = false;
         return;
@@ -687,7 +690,7 @@ void App::updateWindZoneDrag(float width,float height) {
     auto& zones=settings_.localWind;
     const auto finish=[&](){
         if(windDragChanged_&&settings_.applyWindToEffects)previewDirty_=true;
-        windDragChanged_=false;windDragZone_=windDragHandle_=-1;
+        windDragChanged_=false;windDragZone_=windDragHandle_=-1;windDragRotate_=false;
     };
     if(!editWindZones_||!settings_.drawWindZones||zones.empty()) {finish();return;}
     if(windDragZone_>=0&&(!ImGui::IsMouseDown(ImGuiMouseButton_Left)||windDragZone_>=int(zones.size()))) {finish();return;}
@@ -696,17 +699,29 @@ void App::updateWindZoneDrag(float width,float height) {
     const auto ray=camera::rayThroughPixel(camera_.viewMatrix(),
         camera_.projectionMatrix(width/std::max(1.0f,height),zeroToOneDepth_),
         mouse.x-pos.x,mouse.y-pos.y,width,height);
+    // Intersect with the fixed plane through the original endpoint, parallel
+    // to the view. Ctrl+drag rotates without changing the cylinder's length.
+    auto planePoint=[&](camera::Vec3& hit){
+        const float d=camera::dot(ray.direction,windDragAxis_);
+        if(std::fabs(d)<0.0001f)return false;
+        const float t=camera::dot(windDragAnchor_-ray.origin,windDragAxis_)/d;
+        if(!std::isfinite(t)||t<=0)return false;
+        hit=ray.origin+ray.direction*t;
+        return true;
+    };
     if(windDragZone_<0) {
         if(!ImGui::IsItemHovered()||io.KeyAlt||ImGui::IsKeyDown(ImGuiKey_Z))return;
         int index=-1;scene::WindHandle hit{};float best=1;
         for(int i=0;i<int(zones.size());++i) {
-            if(!zones[i].enabled)continue;
+            // Disabled volumes are editable, but never contribute airflow.
             for(const auto& h:scene::windZoneHandles(zones[i].zone)) {
                 const float depth=camera::dot(h.point-ray.origin,ray.direction);
                 if(depth<=0)continue;
                 const float radius=std::max(1.5f,depth*0.018f);
                 const float score=camera::distanceToRay(ray,h.point)/radius;
-                if(score<best){best=score;index=i;hit=h;}
+                if(score<best||(index>=0&&i==selectedWindZone_&&std::fabs(score-best)<0.0001f)){
+                    best=score;index=i;hit=h;
+                }
             }
         }
         if(index<0)return;
@@ -715,25 +730,43 @@ void App::updateWindZoneDrag(float width,float height) {
         selectedWindZone_=index;
         windDragAnchor_=hit.point;
         windDragVertical_=hit.kind==0&&io.KeyShift;
+        windDragRotate_=hit.kind==7&&io.KeyCtrl;
         windDragAxis_=windDragVertical_?camera::Vec3{0,0,1}:hit.axis;
-        if(hit.kind!=0||windDragVertical_) {
+        if(windDragRotate_){
+            windDragAxis_=camera::normalise(camera_.position()-camera_.target());
+            if(!planePoint(windDragPlanePoint_))return;
+        }else if(hit.kind!=0||windDragVertical_) {
             if(!scene::windAxisParameter(ray,windDragAnchor_,windDragAxis_,windDragAxisStart_))return;
-        } else if(!camera::intersectGroundPlane(ray,hit.point.z,windDragPlanePoint_))return;
+        }else{
+            windDragPlanarFallback_=std::fabs(ray.direction.z)<0.05f||
+                !camera::intersectGroundPlane(ray,hit.point.z,windDragPlanePoint_);
+            if(windDragPlanarFallback_){
+                windDragAxis_=camera::normalise(camera_.position()-camera_.target());
+                if(!planePoint(windDragPlanePoint_))return;
+            }
+        }
         windDragOriginal_=zones[index].zone;windDragZone_=index;windDragHandle_=hit.kind;
     }
     if(io.MouseDelta.x==0&&io.MouseDelta.y==0)return;
     auto z=windDragOriginal_;
     float delta=0;
-    if(windDragHandle_!=0||windDragVertical_) {
+    if(!windDragRotate_&&(windDragHandle_!=0||windDragVertical_)) {
         float at=0;if(!scene::windAxisParameter(ray,windDragAnchor_,windDragAxis_,at))return;
         delta=std::clamp(at-windDragAxisStart_,-65536.0f,65536.0f);
     }
-    if(windDragHandle_==0) {
+    if(windDragRotate_){
+        camera::Vec3 at;
+        if(!planePoint(at)||!scene::rotateWindCylinder(z,at-windDragPlanePoint_))return;
+    }else if(windDragHandle_==0) {
         camera::Vec3 shift;
         if(windDragVertical_)shift={0,0,delta};
         else {
-            camera::Vec3 at;if(!camera::intersectGroundPlane(ray,windDragAnchor_.z,at))return;
+            camera::Vec3 at;
+            if(windDragPlanarFallback_){
+                if(!planePoint(at))return;
+            }else if(!camera::intersectGroundPlane(ray,windDragAnchor_.z,at))return;
             shift=at-windDragPlanePoint_;
+            shift.z=0;
         }
         shift.x=std::clamp(shift.x,-65536.0f,65536.0f);shift.y=std::clamp(shift.y,-65536.0f,65536.0f);
         auto move=[&](wind::Vec& p){p.x+=shift.x;p.y+=shift.y;p.z+=shift.z;};
@@ -741,6 +774,7 @@ void App::updateWindZoneDrag(float width,float height) {
         else{move(z.minimum);move(z.maximum);}
     } else if(!scene::resizeWindZone(z,windDragHandle_,delta))return;
     zones[windDragZone_].zone=z;windFieldDirty_=true;windDragChanged_=true;
+    if(settings_.applyWindToEffects)previewDirty_=true;
     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 }
 
@@ -979,6 +1013,19 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                                              settings_.terrainLength * settings_.terrainLength);
         camera_.setDistance(camera_.distanceToFit(radius + std::fabs(settings_.terrainElevation)));
         fitTerrainPending_ = false;
+    }
+    if(focusWindZonePending_>=0){
+        const int index=focusWindZonePending_;
+        focusWindZonePending_=-1;
+        if(index<int(settings_.localWind.size())){
+            camera::Vec3 center;float radius=0;
+            if(scene::windZoneBounds(settings_.localWind[index].zone,center,radius)){
+                const float vertical=std::tan(camera_.fieldOfView()*0.00872664626f);
+                const float halfAngle=std::atan(vertical*std::min(1.0f,innerW/innerH));
+                camera_.setTarget(center);
+                camera_.setDistance(1.15f*radius/std::max(0.001f,std::sin(halfAngle)));
+            }
+        }
     }
     renderer->resizeViewport(static_cast<int>(innerW), static_cast<int>(innerH));
 
@@ -1347,17 +1394,23 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
 
     if(settings_.drawWindZones || settings_.drawAirflowVectors) {
         int fieldIndex=0;for(bool on:settings_.windEnabled)if(on)++fieldIndex;
+        const auto drawWindLines=[&](const scene::LineSet& lines){
+            if(!lines.vertices.empty())renderer->drawLines(
+                reinterpret_cast<const render::Vertex*>(lines.vertices.data()),
+                static_cast<int>(lines.vertices.size()),1.0f);
+        };
         for(int i=0;i<int(settings_.localWind.size());++i) {
-            if(!settings_.localWind[i].enabled)continue;
-            if(fieldIndex>=windField_.count())break;
-            const auto& z=windField_.zone(fieldIndex++);
+            const auto& item=settings_.localWind[i];
+            const auto* live=item.enabled&&fieldIndex<windField_.count()?&windField_.zone(fieldIndex):nullptr;
+            if(item.enabled)++fieldIndex;
             const bool selected=editWindZones_&&selectedWindZone_==i;
-            const auto lines=scene::buildWindZoneLines(z,settings_.drawAirflowVectors,selected?0xff50bdffu:0xffd49b53u,settings_.drawWindZones);
-            if(!lines.vertices.empty())renderer->drawLines(reinterpret_cast<const render::Vertex*>(lines.vertices.data()),static_cast<int>(lines.vertices.size()),1.0f);
-            if(editWindZones_&&settings_.drawWindZones){
-                const auto handles=scene::buildWindHandles(z,3.0f,selected?0xff50bdffu:0xffe0e0e0u);
-                if(!handles.vertices.empty())renderer->drawLines(reinterpret_cast<const render::Vertex*>(handles.vertices.data()),static_cast<int>(handles.vertices.size()),1.0f);
+            if(settings_.drawWindZones&&(item.enabled||editWindZones_)){
+                const auto colour=selected?scene::rgba(255,220,55):scene::rgba(165,165,165);
+                drawWindLines(scene::buildWindZoneLines(item.zone,false,colour,true));
+                if(editWindZones_)drawWindLines(scene::buildWindHandles(item.zone,3.0f,colour));
             }
+            if(settings_.drawAirflowVectors&&live)
+                drawWindLines(scene::buildWindZoneLines(*live,true,scene::rgba(65,145,255),false));
         }
     }
     if (settings_.drawWindVector) {

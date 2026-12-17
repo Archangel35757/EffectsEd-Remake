@@ -277,9 +277,6 @@ void App::drawMenuBar() {
         if (ImGui::MenuItem(tr(Str::TerrainProperties))) showTerrainDialog_ = true;
         if (ImGui::MenuItem((std::string(tr(Str::DialogSun))+"...").c_str())) showSunDialog_ = true;
         if (ImGui::MenuItem((std::string(tr(Str::DialogWind))+"...").c_str())) showWindDialog_ = true;
-        if(ImGui::MenuItem(tr(Str::WindUIEditZones),nullptr,&editWindZones_)){
-            if(editWindZones_)settings_.drawWindZones=true;
-        }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr(Str::ViewRenderOptions))) {
             // Drei unabhaengige Schalter wie im Original; Overdraw sperrt die

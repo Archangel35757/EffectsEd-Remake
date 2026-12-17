@@ -111,6 +111,7 @@ public:
 
     Vec3 position() const;
     const Vec3& target() const { return target_; }
+    void setTarget(const Vec3& target) { target_ = target; }
     float distance() const { return distance_; }
     float fieldOfView() const { return fov_; }
 

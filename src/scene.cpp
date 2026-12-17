@@ -464,6 +464,33 @@ bool resizeWindZone(wind::Zone& z,int handle,float delta) {
     } else return false;
     return true;
 }
+bool rotateWindCylinder(wind::Zone& z,const camera::Vec3& delta) {
+    if(z.mode!=wind::LocalCylinder)return false;
+    auto& c=z.cylinder;
+    const auto axis=camera::normalise({c.axis.x,c.axis.y,c.axis.z});
+    const auto endpoint=axis*c.height+delta;
+    const float length=camera::length(endpoint);
+    if(!std::isfinite(length)||length<0.001f||camera::length(axis)<0.001f)return false;
+    const auto next=endpoint*(1.0f/length);
+    c.axis=wind::Vec(next.x,next.y,next.z);
+    return true;
+}
+bool windZoneBounds(const wind::Zone& z,camera::Vec3& center,float& radius) {
+    if(z.mode==wind::LocalConstant){
+        const camera::Vec3 lo{z.minimum.x,z.minimum.y,z.minimum.z},
+                           hi{z.maximum.x,z.maximum.y,z.maximum.z};
+        center=(lo+hi)*0.5f;
+        radius=camera::length(hi-lo)*0.5f;
+    }else if(z.mode==wind::LocalCylinder){
+        const auto& c=z.cylinder;
+        const auto axis=camera::normalise({c.axis.x,c.axis.y,c.axis.z});
+        if(camera::length(axis)<0.001f)return false;
+        center=camera::Vec3{c.origin.x,c.origin.y,c.origin.z}+axis*(c.height*0.5f);
+        radius=std::hypot(c.radius,c.height*0.5f);
+    }else return false;
+    return std::isfinite(radius)&&radius>0&&std::isfinite(center.x)&&
+        std::isfinite(center.y)&&std::isfinite(center.z);
+}
 bool windAxisParameter(const camera::Ray& ray,const camera::Vec3& anchor,
                        const camera::Vec3& axis,float& t) {
     const float d=camera::dot(ray.direction,axis),denom=1-d*d;

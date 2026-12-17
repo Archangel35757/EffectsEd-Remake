@@ -824,6 +824,9 @@ enum class Str {
     WindUIPreviewOn,
     WindUIPreviewOff,
     WindUIPathLimit,
+    WindUIFocus,
+    WindUIAddAxial,
+    WindUIAxialCylinder,
     Count,
 };
 

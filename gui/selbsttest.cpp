@@ -3948,6 +3948,7 @@ public:
     // Abbrechen. Abbrechen darf nichts veraendern — im Original sind das
     // Windows-Dialoge, und dort heisst Abbrechen: alles wie vorher.
     static bool dialogOffen(const std::string& kennung) {
+        if(kennung=="###wind")return app->windDialogOpen_;
         ImGuiContext& g = *GImGui;
         for (const auto& p : g.OpenPopupStack) {
             if (p.Window && std::string(p.Window->Name).find(kennung) != std::string::npos) {
@@ -3977,23 +3978,28 @@ public:
         dialogAufZu(s, Str::MenuHelp, Str::HelpAbout, "###about", Str::MsgOk);
         dialogAufZu(s, Str::MenuView, Str::ViewGraphicsInfo, "###driverinfo", Str::MsgOk);
         dialogAufZu(s, Str::MenuView, Str::DialogWind, "###wind", Str::MsgOk);
-        // Exercise the real local-zone controls rather than only opening the dialog.
+        // Exercise the modeless wind window and the actual local-zone controls.
         auto windSettings=std::make_shared<layout::Settings>();
-        auto windEdit=std::make_shared<bool>();
+        auto windCamera=std::make_shared<camera::Orbit>();
         s.push_back(tu("Save wind settings", [=]{
-            *windSettings=app->settings_;*windEdit=app->editWindZones_;
+            *windSettings=app->settings_;*windCamera=app->camera_;
             app->settings_.localWind.clear();app->selectedWindZone_=0;
-            app->settings_.applyWindToEffects=false;app->editWindZones_=false;
+            app->settings_.applyWindToEffects=false;app->settings_.drawWindZones=false;
             app->windFieldDirty_=true;
         }));
         menue(s,Str::MenuView,std::string(tr(Str::DialogWind))+"...");
-        s.push_back(warteBis("Wind Settings open",[]{return dialogOffen("###wind");},30));
+        s.push_back(warteBis("Wind/Zone Settings open",[]{return dialogOffen("###wind");},30));
         s.push_back(klick(tr(Str::WindUILocal),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Local tab enables viewport editing",[]{
+            return app->editWindZones_&&app->settings_.drawWindZones;
+        }));
         s.push_back(klick(tr(Str::WindUIAddCylinder),"###wind"));
         s.push_back(warte(2));
-        s.push_back(pruefSchritt("Cylinder added and selected",[]{
+        s.push_back(pruefSchritt("Rankine cylinder added and selected",[]{
             return app->settings_.localWind.size()==1&&app->selectedWindZone_==0&&
-                app->settings_.localWind[0].zone.mode==wind::LocalCylinder;
+                app->settings_.localWind[0].zone.mode==wind::LocalCylinder&&
+                app->settings_.localWind[0].zone.cylinder.tangential==wind::Rankine;
         }));
         s.push_back(klick(tr(Str::WindUIDuplicate),"###wind"));
         s.push_back(warte(2));
@@ -4004,15 +4010,47 @@ public:
         s.push_back(klick(tr(Str::WindUIDelete),"###wind"));
         s.push_back(warte(2));
         s.push_back(pruefSchritt("Delete removes selected zone",[]{return app->settings_.localWind.size()==1;}));
-        s.push_back(klick(tr(Str::WindUIEditZones),"###wind"));
+        s.push_back(klick(tr(Str::WindUIAddAxial),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Axial cylinder has axial-only flow",[]{
+            const auto& z=app->settings_.localWind;
+            return z.size()==2&&app->selectedWindZone_==1&&z[1].zone.cylinder.flow.x==0&&
+                z[1].zone.cylinder.flow.y==0&&z[1].zone.cylinder.flow.z==800;
+        }));
+        s.push_back(klick(tr(Str::WindUIFocus),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Focus centers selected zone",[]{
+            if(app->settings_.localWind.size()!=2)return false;
+            camera::Vec3 center;float radius;
+            return scene::windZoneBounds(app->settings_.localWind[1].zone,center,radius)&&
+                camera::length(app->camera_.target()-center)<0.01f;
+        }));
+        s.push_back(klick(tr(Str::WindUIGlobal),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Global tab disables local editing",[]{return !app->editWindZones_;}));
         s.push_back(klick(tr(Str::WindUIApplyEffects),"###wind"));
         s.push_back(klick(tr(Str::MsgOk),"###wind"));
         s.push_back(warte(3));
-        s.push_back(pruefSchritt("Viewport editing and particle preview enabled",[]{
-            return app->editWindZones_&&app->settings_.drawWindZones&&app->settings_.applyWindToEffects;
+        s.push_back(pruefSchritt("OK commits wind settings and closes editor",[]{
+            return !app->windDialogOpen_&&!app->editWindZones_&&
+                app->settings_.localWind.size()==2&&app->settings_.applyWindToEffects;
+        }));
+        menue(s,Str::MenuView,std::string(tr(Str::DialogWind))+"...");
+        s.push_back(warteBis("Reopen wind settings",[]{return dialogOffen("###wind");},30));
+        s.push_back(klick(tr(Str::WindUILocal),"###wind"));
+        s.push_back(klick(tr(Str::WindUIDelete),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Local change is live before Cancel",[]{return app->settings_.localWind.size()==1;}));
+        s.push_back(tu("Unrelated modeless View change",[]{app->settings_.drawAxes=!app->settings_.drawAxes;}));
+        s.push_back(klick(tr(Str::MsgCancel),"###wind"));
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Cancel restores zones, not unrelated View changes",[=]{
+            return !app->windDialogOpen_&&!app->editWindZones_&&app->settings_.localWind.size()==2&&
+                app->settings_.drawAxes!=windSettings->drawAxes;
         }));
         s.push_back(tu("Restore wind settings",[=]{
-            app->settings_=*windSettings;app->editWindZones_=*windEdit;
+            app->settings_=*windSettings;app->camera_=*windCamera;
+            app->selectedWindZone_=0;
             app->windFieldDirty_=true;app->previewDirty_=true;
         }));
         dialogAufZu(s, Str::MenuView, Str::DialogSun, "###sun", Str::MsgOk);
@@ -4808,3 +4846,4 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* lab
 void ImGuiTestEngineHook_Log(ImGuiContext*, const char*, ...) {}
 
 const char* ImGuiTestEngine_FindItemDebugLabel(ImGuiContext*, ImGuiID) { return nullptr; }
+

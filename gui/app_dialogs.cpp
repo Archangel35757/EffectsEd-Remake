@@ -750,21 +750,46 @@ void windTimingGraph(const wind::Zone& z,bool local) {
 }
 }
 void App::drawWindDialog() {
-    static layout::Settings before;
-    static bool editBefore=false;
-    if(showWindDialog_){before=settings_;editBefore=editWindZones_;ImGui::OpenPopup("###wind");showWindDialog_=false;}
-    const ImVec2 work=ImGui::GetMainViewport()->WorkSize;
-    ImGui::SetNextWindowSize(ImVec2(std::min(580.0f,work.x-20),std::min(680.0f,work.y-20)),ImGuiCond_Appearing);
-    windDialogOpen_=ImGui::BeginPopupModal((std::string(tr(Str::DialogWind))+"###wind").c_str(),nullptr);
+    if(showWindDialog_){
+        if(!windDialogOpen_){
+            windSettingsBefore_=settings_;
+            windSelectionBefore_=selectedWindZone_;
+            windLiveGraphBefore_=windLiveGraph_;
+            windDialogOpen_=true;
+        }
+        ImGui::SetNextWindowFocus();
+        showWindDialog_=false;
+    }
     if(!windDialogOpen_)return;
-    bool changed=false;
+    const auto* viewport=ImGui::GetMainViewport();
+    const ImVec2 work=viewport->WorkSize;
+    const ImVec2 size(std::min(580.0f,std::max(100.0f,work.x-20)),
+                      std::min(680.0f,std::max(100.0f,work.y-20)));
+    ImGui::SetNextWindowSize(size,ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x+work.x-size.x-10,
+                                   viewport->WorkPos.y+40),ImGuiCond_FirstUseEver);
+    bool keepOpen=true,accept=false,cancel=false,changed=false;
+    if(ImGui::Begin((std::string(tr(Str::DialogWind))+"###wind").c_str(),&keepOpen,
+                    ImGuiWindowFlags_NoScrollbar)){
+    // Scroll the properties, not the OK/Cancel actions. The viewport remains
+    // accessible while the dialog is visible.
+    const float footer=ImGui::GetFrameHeightWithSpacing()*2;
+    const bool contents=ImGui::BeginChild("windProperties",ImVec2(0,-footer));
+    if(contents){
     ImGui::Checkbox(tr(Str::WindUILiveGraph),&windLiveGraph_);
     if(ImGui::BeginTabBar("windTabs")){
         if(ImGui::BeginTabItem(tr(Str::WindUIGlobal))){
+            editWindZones_=false;
+            windDragZone_=windDragHandle_=-1;
             const char* labels[]={tr(Str::WindUIConstant),tr(Str::WindUINormal),tr(Str::WindUIGusting)};
             for(int i=0;i<3;++i){
                 ImGui::PushID(i);
+                int used=0;
+                for(bool on:settings_.windEnabled)if(on)++used;
+                for(const auto& item:settings_.localWind)if(item.enabled)++used;
+                ImGui::BeginDisabled(!settings_.windEnabled[i]&&used>=wind::Field::Capacity);
                 changed|=ImGui::Checkbox(labels[i],&settings_.windEnabled[i]);
+                ImGui::EndDisabled();
                 ImGui::SameLine();
                 if(ImGui::TreeNode(tr(Str::WindUISettings))){
                     auto& z=settings_.globalWind[i];
@@ -786,31 +811,62 @@ void App::drawWindDialog() {
             ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem(tr(Str::WindUILocal))){
+            if(!editWindZones_)settings_.drawWindZones=true;
+            editWindZones_=true;
+            ImGui::TextWrapped("%s",tr(Str::WindUIEditHint));
             auto& zones=settings_.localWind;
             int used=0;for(bool b:settings_.windEnabled)if(b)++used;for(const auto& item:zones)if(item.enabled)++used;
             ImGui::Text(tr(Str::WindUICapacity),used,int(wind::Field::Capacity));
             ImGui::BeginDisabled(zones.size()>=wind::Field::Capacity);
-            auto add=[&](bool cylinder){
-                layout::Settings::LocalWind item;item.name=cylinder?tr(Str::WindUICylinder):"AABB";
-                item.zone=cylinder?wind::Zone::cylindrical(wind::Cylinder()):wind::Zone::local(wind::Vec(-50,-50,0),wind::Vec(50,50,100),wind::Vec(0,800,0));
-                item.enabled=used<wind::Field::Capacity;zones.push_back(item);selectedWindZone_=int(zones.size())-1;changed=true;
+            auto add=[&](int type){
+                layout::Settings::LocalWind item;
+                if(type==0){
+                    item.name="AABB";
+                    item.zone=wind::Zone::local(wind::Vec(-50,-50,0),wind::Vec(50,50,100),wind::Vec(0,800,0));
+                }else{
+                    wind::Cylinder c;
+                    item.name=tr(type==1?Str::WindUIRankine:Str::WindUIAxialCylinder);
+                    if(type==2)c.flow=wind::Vec(0,0,800);
+                    item.zone=wind::Zone::cylindrical(c);
+                }
+                item.enabled=used<wind::Field::Capacity;
+                if(item.enabled)++used;
+                zones.push_back(item);selectedWindZone_=int(zones.size())-1;changed=true;
             };
-            if(ImGui::Button(tr(Str::WindUIAddBox)))add(false);ImGui::SameLine();if(ImGui::Button(tr(Str::WindUIAddCylinder)))add(true);
+            if(ImGui::Button(tr(Str::WindUIAddBox)))add(0);
+            ImGui::SameLine();
+            if(ImGui::Button(tr(Str::WindUIAddCylinder)))add(1);
+            if(ImGui::Button(tr(Str::WindUIAddAxial)))add(2);
             ImGui::EndDisabled();
             if(ImGui::BeginChild("windZoneList",ImVec2(0,100),ImGuiChildFlags_Borders)){
                 for(int i=0;i<int(zones.size());++i){
                     ImGui::PushID(i);ImGui::BeginDisabled(!zones[i].enabled&&used>=wind::Field::Capacity);
-                    changed|=ImGui::Checkbox("##active",&zones[i].enabled);ImGui::EndDisabled();ImGui::SameLine();
-                    if(ImGui::Selectable(zones[i].name.c_str(),selectedWindZone_==i))selectedWindZone_=i;
+                    if(ImGui::Checkbox("##active",&zones[i].enabled)){
+                        used+=zones[i].enabled?1:-1;
+                        changed=true;
+                    }
+                    ImGui::EndDisabled();ImGui::SameLine();
+                    if(ImGui::Selectable((zones[i].name+"###zone").c_str(),selectedWindZone_==i))selectedWindZone_=i;
                     ImGui::PopID();
                 }
             }ImGui::EndChild();
             if(!zones.empty()){
                 selectedWindZone_=std::clamp(selectedWindZone_,0,int(zones.size())-1);
                 ImGui::BeginDisabled(zones.size()>=wind::Field::Capacity);
-                if(ImGui::Button(tr(Str::WindUIDuplicate))){auto item=zones[selectedWindZone_];item.name+=tr(Str::WindUICopySuffix);item.enabled=used<wind::Field::Capacity;zones.push_back(item);selectedWindZone_=int(zones.size())-1;changed=true;}
+                if(ImGui::Button(tr(Str::WindUIDuplicate))){auto item=zones[selectedWindZone_];item.name+=tr(Str::WindUICopySuffix);item.enabled=item.enabled&&used<wind::Field::Capacity;zones.push_back(item);selectedWindZone_=int(zones.size())-1;changed=true;}
                 ImGui::EndDisabled();ImGui::SameLine();
-                if(ImGui::Button(tr(Str::WindUIDelete))){zones.erase(zones.begin()+selectedWindZone_);selectedWindZone_=std::max(0,selectedWindZone_-1);changed=true;}
+                if(ImGui::Button(tr(Str::WindUIDelete))){
+                    zones.erase(zones.begin()+selectedWindZone_);
+                    selectedWindZone_=std::max(0,selectedWindZone_-1);changed=true;
+                    windDragZone_=windDragHandle_=-1;
+                    focusWindZonePending_=-1;
+                }
+                ImGui::SameLine();
+                ImGui::BeginDisabled(zones.empty()||startTabActive_);
+                if(ImGui::Button(tr(Str::WindUIFocus))){
+                    focusWindZonePending_=selectedWindZone_;
+                }
+                ImGui::EndDisabled();
             }
             if(!zones.empty()){
                 auto& item=zones[selectedWindZone_];auto& z=item.zone;auto& c=z.cylinder;
@@ -898,10 +954,6 @@ void App::drawWindDialog() {
     for(auto& item:settings_.localWind)if(item.enabled){if(active>=wind::Field::Capacity){item.enabled=false;changed=true;}else ++active;}
     ImGui::Separator();
     ImGui::Checkbox(tr(Str::ViewWindVector),&settings_.drawWindVector);
-    ImGui::Checkbox(tr(Str::WindUIDrawZones),&settings_.drawWindZones);
-    if(ImGui::Checkbox(tr(Str::WindUIEditZones),&editWindZones_)&&editWindZones_)settings_.drawWindZones=true;
-    if(editWindZones_)ImGui::TextDisabled(tr(Str::WindUIEditHint));
-    ImGui::Checkbox(tr(Str::WindUIDrawVectors),&settings_.drawAirflowVectors);
     if(ImGui::Checkbox(tr(Str::WindUIFreeze),&settings_.freezeWind))windPreviewRefresh_=true;
     if(ImGui::Checkbox(tr(Str::WindUIApplyEffects),&settings_.applyWindToEffects))windPreviewRefresh_=true;
     ImGui::TextDisabled(tr(Str::WindUIForecastHint));
@@ -912,17 +964,44 @@ void App::drawWindDialog() {
     ImGui::TextDisabled(tr(Str::WindUIDragPennant));
     if(changed){windFieldDirty_=true;windPreviewRefresh_=true;}
     if(windPreviewRefresh_){previewDirty_=true;windPreviewRefresh_=false;}
-    if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0))){
-        ImGui::CloseCurrentPopup();windDialogOpen_=false;
-        if(windPreviewRefresh_){previewDirty_=true;windPreviewRefresh_=false;}
-    }
+    } // scrollable contents
+    ImGui::EndChild();
+    ImGui::Separator();
+    accept=ImGui::Button(tr(Str::MsgOk),ImVec2(120,0));
     ImGui::SameLine();
-    if(ImGui::Button(tr(Str::MsgCancel),ImVec2(120,0))) {
-        settings_=before; editWindZones_=editBefore;
-        windFieldDirty_=true; previewDirty_=true; windPreviewRefresh_=false;
-        ImGui::CloseCurrentPopup(); windDialogOpen_=false;
+    cancel=ImGui::Button(tr(Str::MsgCancel),ImVec2(120,0));
     }
-    ImGui::EndPopup();
+    ImGui::End();
+    if(!keepOpen||cancel)closeWindDialog(false);
+    else if(accept)closeWindDialog(true);
+}
+
+void App::closeWindDialog(bool accept) {
+    if(!windDialogOpen_)return;
+    if(!accept){
+        // The window is modeless: only roll back wind properties, never an
+        // unrelated room, renderer, theme or View-menu change made meanwhile.
+        const auto& before=windSettingsBefore_;
+        for(int i=0;i<3;++i){
+            settings_.windEnabled[i]=before.windEnabled[i];
+            settings_.globalWind[i]=before.globalWind[i];
+            settings_.windFlagPos[i]=before.windFlagPos[i];
+        }
+        settings_.localWind=before.localWind;
+        settings_.freezeWind=before.freezeWind;
+        settings_.applyWindToEffects=before.applyWindToEffects;
+        settings_.windGravity=before.windGravity;
+        settings_.drawWindVector=before.drawWindVector;
+        selectedWindZone_=windSelectionBefore_;
+        windLiveGraph_=windLiveGraphBefore_;
+        windFieldDirty_=true;previewDirty_=true;windPreviewRefresh_=false;
+    }
+    windDialogOpen_=false;
+    editWindZones_=false;
+    windDragZone_=windDragHandle_=-1;
+    if(windDragChanged_&&settings_.applyWindToEffects)previewDirty_=true;
+    windDragChanged_=false;
+    if(!accept)focusWindZonePending_=-1;
 }
 
 void App::drawPickerDialog() {

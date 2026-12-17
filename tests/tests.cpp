@@ -1775,6 +1775,38 @@ void testThemes() {
 void testLayout() {
     std::cout << "== Aufteilung ==\n";
     efx::layout::Settings s;
+    {
+        using efx::layout::Settings;
+        Settings preview;
+        check(preview.roomStyle == 1 && !preview.drawRoom,
+              "Fresh settings use Floor Only");
+        preview.setRoomStyle(preview.drawRoomToggleTarget());
+        check(preview.roomStyle == 0 && preview.drawRoom, "Draw Room selects Enclosed");
+        preview.setRoomStyle(preview.terrainToggleTarget());
+        check(preview.roomStyle == 3 && !preview.drawRoom, "Terrain clears Draw Room");
+        preview.setRoomStyle(preview.drawRoomToggleTarget());
+        check(preview.roomStyle == 0 && preview.drawRoom, "Draw Room clears Terrain");
+        preview.setRoomStyle(preview.drawRoomToggleTarget());
+        check(preview.roomStyle == 1 && !preview.drawRoom, "Draw Room off leaves Floor Only");
+        preview.setRoomStyle(preview.terrainToggleTarget());
+        preview.setRoomStyle(preview.terrainToggleTarget());
+        check(preview.roomStyle == 1 && !preview.drawRoom, "Terrain off leaves Floor Only");
+        preview.setRoomStyle(2);
+        check(preview.roomStyle == 2 && !preview.drawRoom, "Nothing is exclusive");
+        check(Settings::fromIni("drawRoom=0\nroomStyle=0\n").roomStyle == 1,
+              "Legacy hidden walls migrate to Floor Only");
+        check(Settings::fromIni("drawRoom=1\n").roomStyle == 0,
+              "Legacy Draw Room on migrates to Enclosed");
+        for (int mode=0; mode<=3; ++mode) {
+            preview.setRoomStyle(mode);
+            for (int material=0; material<=7; ++material) {
+                preview.roomTexture=material;
+                const auto saved=Settings::fromIni(preview.toIni());
+                check(saved.roomStyle==mode && saved.drawRoom==(mode==0) &&
+                      saved.roomTexture==material, "Preview mode and stable material ID round trip");
+            }
+        }
+    }
     s.themeId = "midnight";
     s.languageCode = "ja";
     s.rendererCode = "gl3";
@@ -3387,6 +3419,35 @@ void testTerrain() {
     using namespace efx::scene;
     TerrainSettings settings;
     const auto defaultMesh = buildTerrain(settings);
+    {
+        TerrainMesh probe = defaultMesh;
+        const uint32_t base = rgba(100,150,200);
+        const auto high = efx::camera::normalise({1,0,1});
+        const auto east = efx::camera::normalise({1,0,0.2f});
+        const auto west = efx::camera::normalise({-1,0,0.2f});
+        check(applyTerrainLighting(probe,base,high,.2f,true,255),
+              "Terrain lighting updates from base");
+        const uint32_t highColour=probe.vertices.front().colour;
+        check(applyTerrainLighting(probe,base,east,.2f,true,255) &&
+              (probe.vertices.front().colour & 255u)<(highColour & 255u),
+              "Flat terrain darkens at lower elevation");
+        check(!applyTerrainLighting(probe,base,west,.2f,true,255),
+              "Flat terrain independent of horizontal azimuth");
+        check(applyTerrainLighting(probe,base,west,.8f,true,255),
+              "Terrain ambient responds independently");
+        probe.vertices.front().normal[0]=1;
+        probe.vertices.front().normal[2]=0;
+        applyTerrainLighting(probe,base,east,.2f,true,255);
+        const auto eastColour=probe.vertices.front().colour;
+        check(applyTerrainLighting(probe,base,west,.2f,true,255) &&
+              (eastColour & 255u)>(probe.vertices.front().colour & 255u),
+              "Non-horizontal terrain normal responds to azimuth");
+        applyTerrainLighting(probe,base,west,.2f,false,90);
+        check(probe.vertices.front().colour == ((base & 0xFFFFFFu) | (90u<<24)),
+              "Sun off restores base colour and keeps alpha");
+        check(!applyTerrainLighting(probe,base,west,.2f,false,90),
+              "Identical shading does not trigger upload");
+    }
     check(defaultMesh.vertices.size() == 15251u && defaultMesh.indices.size() == 90000u,
           "default 800 x 1200 terrain at spacing 8");
     check(settings.width == 800.0f && settings.length == 1200.0f &&
@@ -3497,7 +3558,8 @@ void testScene() {
 
     for (float scale : {8.0f, 10.0f, 16.0f}) {
         const RoomSize aligned = RoomSize::forWorldScale(scale);
-        const float tile = scale == 10.0f ? 20.0f : 16.0f;
+        const float tile = roomTileSize(scale);
+        check(tile == (scale == 10.0f ? 20.0f : 16.0f), "Approved Tile/grid spacing");
         check(aligned.halfX == 160.0f && aligned.halfY == 240.0f &&
               aligned.height() == 160.0f, "Approved room dimensions");
         check(aligned.floorZ == (scale == 10.0f ? -20.0f : -16.0f),
@@ -3702,6 +3764,12 @@ void testScene() {
         std::printf("  ohne Waende: %zu Ecken (nur der Boden)\n",
                     floorOnly.vertices.size());
         check(open.vertices.size() == 4, "draussen: nur die grosse Bodenflaeche");
+        const Mesh openChanged = buildRoomLit(size, worldScale, rgba(102, 187, 106),
+            RoomStyle::OpenSky, {-1,0,0}, 0.0f, false);
+        bool sameLight = openChanged.vertices.size() == open.vertices.size();
+        for (size_t i=0; sameLight && i<open.vertices.size(); ++i)
+            sameLight = open.vertices[i].colour == openChanged.vertices[i].colour;
+        check(sameLight, "Floor Only illumination unaffected by Sun settings");
         check(buildRoomLit(size, worldScale, 0, RoomStyle::None, sun, 0.35f, true)
                   .vertices.empty(), "keine Raumart: nichts");
 
@@ -12270,6 +12338,51 @@ void testWallTextures() {
               "und die Streuung ebenfalls");
         std::printf("  %-7s unser %5.1f / %4.1f     Raven %5.1f / %4.1f\n",
                     want.name, mean, spread, want.brightness, want.spread);
+    }
+
+    // Verify every material wraps in both axes, not just one selected column.
+    {
+        using namespace efx::scene;
+        check(static_cast<int>(WallTexture::Brick)==1 && static_cast<int>(WallTexture::Dirt)==2 &&
+              static_cast<int>(WallTexture::Stucco)==3 && static_cast<int>(WallTexture::Tile)==4,
+              "Existing texture IDs preserved");
+        for (const auto kind : {WallTexture::Brick, WallTexture::Dirt, WallTexture::Ice,
+                WallTexture::Sand, WallTexture::Snow, WallTexture::Stucco, WallTexture::Tile}) {
+            const int n=wallTextureResolution(kind);
+            check(n == (kind==WallTexture::Brick || kind==WallTexture::Tile ? 256 : 1024),
+                  "Material resolution");
+            const auto pixels=buildWallTexture(kind,n,wallColourOf(kind));
+            check(pixels.size()==size_t(n)*n*4, "Complete RGBA material");
+            if (pixels.size()!=size_t(n)*n*4) continue;
+            auto delta=[&](int x,int y,int xx,int yy) {
+                const size_t a=(size_t(y)*n+x)*4,b=(size_t(yy)*n+xx)*4;
+                return double(std::abs(int(pixels[a])-int(pixels[b]))+
+                    std::abs(int(pixels[a+1])-int(pixels[b+1]))+
+                    std::abs(int(pixels[a+2])-int(pixels[b+2])))/3.0;
+            };
+            bool opaque=true;
+            double edgeX=0,edgeY=0,insideX=0,insideY=0;
+            for (int y=0;y<n;++y) for (int x=0;x<n;++x) {
+                opaque=opaque && pixels[(size_t(y)*n+x)*4+3]==255;
+                if (x+1<n) insideX+=delta(x,y,x+1,y);
+                else edgeX+=delta(x,y,0,y);
+                if (y+1<n) insideY+=delta(x,y,x,y+1);
+                else edgeY+=delta(x,y,x,0);
+            }
+            edgeX/=n; edgeY/=n;
+            insideX/=double(n)*(n-1); insideY/=double(n)*(n-1);
+            // Brick and Tile intentionally have mortar at repeat boundaries.
+            // A mortar transition is sharper than internal grain; inspect
+            // natural materials for unintended wrap discontinuities.
+            bool wraps = kind==WallTexture::Brick || kind==WallTexture::Tile ||
+                (edgeX<=insideX*2.5+1.5 && edgeY<=insideY*2.5+1.5 &&
+                 delta(0,0,n-1,n-1)<=std::max(insideX,insideY)*8+12);
+            if (kind==WallTexture::Tile) wraps=edgeX==0 && edgeY==0;
+            check(wraps, "Material repeat edges and diagonal corner");
+            check(opaque, "Material opaque");
+            std::printf("  material %d: horizontal %.2f/%.2f vertical %.2f/%.2f\n",
+                int(kind),edgeX,insideX,edgeY,insideY);
+        }
     }
 
     // Die Farbe muss aus der Textur kommen, nicht aus dem Thema. Ein

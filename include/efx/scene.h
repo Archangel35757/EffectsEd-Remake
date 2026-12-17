@@ -73,7 +73,7 @@ struct LineSet {
 // Vorher: 32 x 48 x 20 Fuss, mit dem Massstab skaliert, Ursprung auf dem
 // Boden. Geschaetzt, nicht gemessen; der Bildeindruck war ein anderer.
 struct RoomSize {
-    // Revised enclosed preview room: 240 x 320 x 160, floor unchanged.
+    // Enclosed preview room: 320 x 480 x 160; scale-specific floor height.
     // Ground extents remain independent.
     float halfX = 160.0f;
     float halfY = 240.0f;
@@ -106,7 +106,10 @@ struct RoomSize {
 // Entfernung zu geben, reicht ein Muster vollkommen.
 //
 // Ergebnis ist RGBA, `size` × `size` Bildpunkte, nahtlos kachelbar.
-enum class WallTexture { None, Brick, Dirt, Stucco, Tile };
+// Keep original persisted material IDs 0-4 unchanged.
+enum class WallTexture { None, Brick, Dirt, Stucco, Tile, Ice, Sand, Snow };
+int wallTextureResolution(WallTexture kind);
+constexpr float roomTileSize(float worldScale) { return worldScale == 10.0f ? 20.0f : 16.0f; }
 
 std::vector<unsigned char> buildWallTexture(WallTexture kind, int size,
                                             uint32_t baseColour);
@@ -138,7 +141,7 @@ uint32_t wallColourOf(WallTexture kind);
 // nicht stimmt.
 enum class RoomStyle {
     Enclosed,  // Boden, vier Wände, Decke
-    OpenSky,   // nur Boden, darüber Himmel
+    OpenSky,   // persisted name: Floor Only, no sky or sun
     None,      // gar nichts
     TerrainSky, // native tessellated surface, separate from room mesh
 };
@@ -167,6 +170,11 @@ Mesh buildSunDisc(const camera::Vec3& sunDirection, float radiusUnits,
 // verrät nichts über den Effekt davor.
 float sunLambert(const camera::Vec3& normal, const camera::Vec3& sunDirection,
                  float ambient);
+// Re-shade from the unmodified base colour using each vertex's real normal.
+// Return true only when at least one colour changes (GPU upload needed).
+bool applyTerrainLighting(TerrainMesh& mesh, uint32_t baseColour,
+                          const camera::Vec3& sunDirection, float ambient,
+                          bool sunEnabled, uint8_t alpha);
 
 // Der Kasten. Die Wände zeigen nach innen, sonst sieht man von außen hinein
 // und von innen nichts.
@@ -179,8 +187,7 @@ Mesh buildRoom(const RoomSize& size, float worldScale, uint32_t wallColour);
 
 // Wie oben, aber mit Sonnenlicht in die Eckpunkte gebacken und wählbarer Art.
 //
-// Bei `OpenSky` entstehen nur Boden und ein niedriger Sockel — die Wände
-// fehlen, der Himmel übernimmt.
+// OpenSky is the persisted Floor Only mode: no walls, sky or sun.
 // includeWalls trennt Wände und Decke vom Boden.
 //
 // Das entspricht dem Knopf „Draw Room" des Originals — dessen Hilfetext lautet

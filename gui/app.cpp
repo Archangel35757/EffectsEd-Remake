@@ -216,7 +216,16 @@ uint32_t packColour(const theme::Color& c, float scale = 1.0f) {
 
 }  // namespace
 
+void App::selectPreviewEnvironment(int style) {
+    if (style == settings_.roomStyle) return;
+    settings_.setRoomStyle(style);
+    geometryDirty_ = true;
+    gridDirty_ = true;
+    fitTerrainPending_ = false;
+    previewDirty_ = true; // geometry and collision switch together
+}
 void App::rebuildGeometry() {
+    terrainLightingDirty_ = true;
     const theme::Palette& p = activeTheme(settings_).palette;
     const float worldScale = settings_.worldScale;
     roomSize_ = scene::RoomSize::forWorldScale(worldScale);
@@ -262,7 +271,7 @@ void App::rebuildGeometry() {
     // Room/Ground UVs are world-aligned. The three legacy textures repeat
     // every 80 units; Tile follows the scale-specific major grid lattice.
     const bool tile = settings_.roomTexture == static_cast<int>(scene::WallTexture::Tile);
-    const float repeat = tile ? (worldScale == 10.0f ? 20.0f : 16.0f) : 80.0f;
+    const float repeat = tile ? scene::roomTileSize(worldScale) : 80.0f;
     for (auto& vertex : roomMesh_.vertices) {
         vertex.uv[0] *= 20.0f / repeat;
         vertex.uv[1] *= 20.0f / repeat;
@@ -1148,15 +1157,13 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         const auto kind = static_cast<scene::WallTexture>(settings_.roomTexture);
         // Die gemessene Grundfarbe der Wandart, nicht Weiss — siehe
         // scene::wallColourOf.
-        const auto pixels =
-            scene::buildWallTexture(kind, 256, scene::wallColourOf(kind));
+        const int resolution = scene::wallTextureResolution(kind);
+        const auto pixels = scene::buildWallTexture(kind, resolution, scene::wallColourOf(kind));
         if (!pixels.empty()) {
-            // Ohne Mipmaps, wie das Original (GL_LINEAR, keine Mipmaps,
-            // ROOM-GEOMETRY 4.1): mit ihnen verschwammen die Ziegel in der
-            // Ferne zu einer flachen Flaeche, und Wand und Boden wirkten
-            // unterschiedlich hell.
-            wallTexture_ = renderer->createTexture(pixels.data(), 256, 256, false,
-                                                   false);
+            // Keep the accepted Brick and Tile unchanged in sampling; high
+            // resolution natural materials use mipmaps to suppress shimmer.
+            const bool mipmaps = kind != scene::WallTexture::Brick && kind != scene::WallTexture::Tile;
+            wallTexture_ = renderer->createTexture(pixels.data(), resolution, resolution, false, mipmaps);
         }
         wallTextureKind_ = settings_.roomTexture;
     }
@@ -1242,7 +1249,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     }
     const bool terrainActive = settings_.roomStyle == 3 && renderer->supportsTerrain();
     const bool drawGridLines = settings_.drawGrid && settings_.roomStyle != 2;
-    const bool gridOverRoom = drawGridLines && settings_.drawRoom;
+    const bool gridOverRoom = drawGridLines;
     if (drawGridLines && !overdraw) {
         const float pixelsPerUnit = innerH * std::fabs(proj[5]) /
                                     (2.0f * std::max(0.01f, camera_.distance()));
@@ -1254,7 +1261,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         // Legacy Room and Ground share the same origin-anchored lattice as
         // acoustic Tile. Terrain/Ocean retains its independent adaptive grid.
         const bool legacyGrid = !terrainActive;
-        const float major = legacyGrid ? minimum * 4.0f
+        const float major = legacyGrid ? scene::roomTileSize(settings_.worldScale)
             : settings_.worldScale * settings_.gridMajorFeet();
         const auto intervals = legacyGrid
             ? scene::GridIntervals{major, settings_.drawMinorGrid ? minimum : 0.0f}
@@ -1276,7 +1283,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             gridDirty_ = false;
         }
     }
-    if (!overdraw && settings_.drawRoom && !roomMesh_.vertices.empty()) {
+    if (!overdraw && !roomMesh_.vertices.empty()) {
         renderer->setBlend(render::Blend::Opaque);
 
         // Der Raum schreibt Tiefe — er verdeckt, was hinter Boden, Decke und
@@ -1335,7 +1342,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         renderer->setLights(nullptr, 0);
     }
 
-    if (!overdraw && terrainActive && settings_.drawRoom && !terrainMesh_.vertices.empty()) {
+    if (!overdraw && terrainActive && !terrainMesh_.vertices.empty()) {
         renderer->setBlend(render::Blend::Opaque);
         renderer->setDepthTest(true);
         renderer->setDepthWrite(true);
@@ -1350,21 +1357,17 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             : (settings_.terrainMaterial.empty() ? scene::rgba(150, 150, 150) : 0xFFFFFFFFu);
         const camera::Vec3 sunDir{settings_.sunDirection[0], settings_.sunDirection[1],
                                   settings_.sunDirection[2]};
-        const float light = settings_.sunEnabled
-            ? scene::sunLambert({0, 0, 1}, sunDir, settings_.sunAmbient) : 1.0f;
         const float ppu = innerH * std::fabs(proj[5]) /
             (2.0f * std::max(0.01f, camera_.distance()));
         const float fade = std::clamp((settings_.terrainSpacing * ppu - 4.0f) / 12.0f, 0.0f, 1.0f);
         const uint32_t alpha = settings_.terrainWireframe
             ? static_cast<uint32_t>(64.0f * fade + 0.5f) : 255u;
-        const auto channel = [&](int shift) {
-            return static_cast<uint32_t>(((baseColour >> shift) & 255u) * light + 0.5f);
-        };
-        const uint32_t displayColour = channel(0) | (channel(8) << 8) |
-                                       (channel(16) << 16) | (alpha << 24);
-        if (terrainMesh_.vertices.front().colour != displayColour) {
-            for (auto& vertex : terrainMesh_.vertices) vertex.colour = displayColour;
-            ++terrainRevision_;
+        if (terrainLightingDirty_ || terrainLightAlpha_ != alpha) {
+            if (scene::applyTerrainLighting(terrainMesh_, baseColour, sunDir, settings_.sunAmbient,
+                                            settings_.sunEnabled, static_cast<uint8_t>(alpha)))
+                ++terrainRevision_;
+            terrainLightingDirty_ = false;
+            terrainLightAlpha_ = static_cast<uint8_t>(alpha);
         }
         renderer->setFill(settings_.terrainWireframe ? render::Fill::Wireframe : render::Fill::Solid);
         if (settings_.terrainWireframe) {

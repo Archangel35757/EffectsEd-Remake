@@ -807,6 +807,7 @@ private:
     bool zeroToOneDepth_ = false;
     bool flagHovered_ = false;
     std::vector<sim::Plane> collisionPlanes() const;
+    void selectPreviewEnvironment(int style);
     void pressPlay();
     // Wiederholung beenden, ohne abzubrechen: der laufende Durchlauf lebt aus
     // (Play ein zweites Mal, wie im Original).
@@ -929,6 +930,8 @@ private:
     scene::TerrainMesh terrainMesh_;
     scene::TerrainSettings terrainDraft_;
     uint64_t terrainRevision_ = 0;
+    bool terrainLightingDirty_ = true;
+    uint8_t terrainLightAlpha_ = 255;
     bool terrainDraftWire_ = false;
     bool terrainInvalid_ = false;
     bool fitTerrainPending_ = false;

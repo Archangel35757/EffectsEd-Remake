@@ -76,7 +76,7 @@ struct Settings {
     // "Draw Room" im Original schaltet nur die WAENDE, nicht den Boden —
     // sein Hilfetext lautet "Draw the walls of the testing room". Der Boden
     // bleibt immer stehen, sonst schwebt alles.
-    bool drawRoom = true;   // die Waende
+    bool drawRoom = false;  // compatibility mirror: true only for Enclosed
 
     // Der Umriss des Testraums — das Gitter auf dem Boden.
     //
@@ -222,12 +222,15 @@ struct Settings {
     // 3 -X, 4 +Y, 5 -Y dazu (particles::axisFor).
     int orientation = 0;
 
-    // Raumart: 0 geschlossen, 1 draussen mit Himmel, 2 gar nichts.
-    //
-    // Geschlossen ist die Voreinstellung, wie im Original — der Kasten gibt
-    // sofort ein Gefühl für Maßstab, weil Wände und Decke in bekanntem
-    // Abstand stehen.
-    int roomStyle = 0; // 3: tessellated terrain/ocean and sky
+    // Single authoritative preview environment: 0 Enclosed, 1 Floor Only,
+    // 2 Nothing, 3 Terrain/Ocean and Sky. Preserve saved numeric values.
+    int roomStyle = 1;
+    void setRoomStyle(int style) {
+        roomStyle = (style >= 0 && style <= 3) ? style : 1;
+        drawRoom = roomStyle == 0;
+    }
+    int drawRoomToggleTarget() const { return roomStyle == 0 ? 1 : 0; }
+    int terrainToggleTarget() const { return roomStyle == 3 ? 1 : 3; }
     float terrainWidth = 800.0f;
     float terrainLength = 1200.0f;
     float terrainElevation = -20.0f;

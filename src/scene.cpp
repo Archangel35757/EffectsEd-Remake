@@ -601,6 +601,23 @@ float sunLambert(const camera::Vec3& normal, const camera::Vec3& sunDirection,
     return clampedAmbient + (1.0f - clampedAmbient) * lit;
 }
 
+bool applyTerrainLighting(TerrainMesh& mesh, uint32_t baseColour,
+                          const camera::Vec3& sunDirection, float ambient,
+                          bool sunEnabled, uint8_t alpha) {
+    bool changed = false;
+    for (auto& vertex : mesh.vertices) {
+        const float light = sunEnabled ? sunLambert(
+            {vertex.normal[0], vertex.normal[1], vertex.normal[2]}, sunDirection, ambient) : 1.0f;
+        const auto channel = [&](int shift) {
+            return static_cast<uint32_t>(((baseColour >> shift) & 255u) * light + 0.5f);
+        };
+        const uint32_t colour = channel(0) | (channel(8) << 8) | (channel(16) << 16) |
+                                (static_cast<uint32_t>(alpha) << 24);
+        if (vertex.colour != colour) { vertex.colour = colour; changed = true; }
+    }
+    return changed;
+}
+
 Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
                   RoomStyle style, const camera::Vec3& sunDirection, float ambient,
                   bool sunEnabled, bool includeWalls) {
@@ -612,7 +629,8 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
     // gemessen in der Grundansicht): Rueckwand 0.87, Seitenwaende 0.78,
     // Boden 0.75, Decke 0.44.
     auto shadeFor = [&](const camera::Vec3& normal, float baseFactor) {
-        const float lit = sunEnabled ? sunLambert(normal, sunDirection, ambient) : 1.0f;
+        const float lit = sunEnabled && includeWalls && style == RoomStyle::Enclosed
+            ? sunLambert(normal, sunDirection, ambient) : 1.0f;
         return shade(wallColour, baseFactor * lit);
     };
     // Jede Flaeche traegt die Textur 8 x 8 Mal (Texturkoordinaten -4..+4),
@@ -793,15 +811,146 @@ Mesh buildSunDisc(const camera::Vec3& sunDirection, float radiusUnits,
 
 namespace {
 
-// Ein einfacher, wiederholbarer Zufall aus zwei Koordinaten. Muss aus x und y
-// allein folgen, sonst laesst sich das Muster nicht nahtlos kacheln.
+// Original procedural materials in periodic UV space. No supplied stock or
+// game images are embedded. Integer cell coordinates wrap at every octave;
+// warped noise and Voronoi sites therefore repeat in both axes, including
+// diagonally across the four corners, without mirroring or edge blending.
 float valueNoise(int x, int y, unsigned seed) {
     unsigned h = static_cast<unsigned>(x) * 374761393u +
                  static_cast<unsigned>(y) * 668265263u + seed;
     h = (h ^ (h >> 13)) * 1274126177u;
     return static_cast<float>((h ^ (h >> 16)) & 0xFFFF) / 65535.0f;
 }
-
+int wrapCell(int x, int period) {
+    const int r = x % period;
+    return r < 0 ? r + period : r;
+}
+float smooth01(float x) {
+    x = std::clamp(x, 0.0f, 1.0f);
+    return x*x*(3.0f-2.0f*x);
+}
+float mix(float a, float b, float t) { return a + (b-a)*t; }
+float smoothRange(float lo, float hi, float x) { return smooth01((x-lo)/(hi-lo)); }
+float noise(float u, float v, int cells, unsigned seed) {
+    const float fx = u*cells, fy = v*cells;
+    const int x = static_cast<int>(std::floor(fx)), y = static_cast<int>(std::floor(fy));
+    const float tx = smooth01(fx-x), ty = smooth01(fy-y);
+    const int x0 = wrapCell(x,cells), x1 = wrapCell(x+1,cells);
+    const int y0 = wrapCell(y,cells), y1 = wrapCell(y+1,cells);
+    return mix(mix(valueNoise(x0,y0,seed * 2246822519u),valueNoise(x1,y0,seed * 2246822519u),tx),
+               mix(valueNoise(x0,y1,seed * 2246822519u),valueNoise(x1,y1,seed * 2246822519u),tx),ty);
+}
+float fbm(float u,float v,int cells,unsigned seed) {
+    return noise(u,v,cells,seed)*.50f + noise(u,v,cells*2,seed+11)*.27f +
+           noise(u,v,cells*4,seed+23)*.15f + noise(u,v,cells*8,seed+37)*.08f;
+}
+struct Cells { float edge, tone, distance; };
+Cells cellular(float u,float v,int count,unsigned seed) {
+    const float x=u*count, y=v*count;
+    const int cx=static_cast<int>(std::floor(x)), cy=static_cast<int>(std::floor(y));
+    float d1=100.0f,d2=100.0f, tone=0.5f;
+    for(int j=-2;j<=2;++j)for(int i=-2;i<=2;++i){
+        const int gx=cx+i,gy=cy+j,wx=wrapCell(gx,count),wy=wrapCell(gy,count);
+        const float px=gx+.12f+.76f*valueNoise(wx,wy,seed * 2246822519u);
+        const float py=gy+.12f+.76f*valueNoise(wx,wy,(seed+1) * 2246822519u);
+        const float dx=x-px,dy=y-py,d=dx*dx+dy*dy;
+        if(d<d1){d2=d1;d1=d;tone=valueNoise(wx,wy,(seed+2) * 2246822519u);}
+        else if(d<d2)d2=d;
+    }
+    return {std::sqrt(d2)-std::sqrt(d1),tone,std::sqrt(d1)};
+}
+struct MaterialSample { float r,g,b; };
+MaterialSample grayscale(float s){ return {s,s,s}; }
+MaterialSample materialSample(WallTexture kind,float u,float v,int size,int x,int y) {
+    switch(kind) {
+        case WallTexture::Brick: {
+            // Same 16 courses, 8 bricks per course, half-brick stagger and
+            // mortar/brick contrast as the approved version. Wrap the fine
+            // mottling; do not replace the brick appearance.
+            const int row=static_cast<int>(v*16);
+            const float brick=u*8+(row&1?.5f:0.f);
+            const float bx=brick-std::floor(brick);
+            const float by=v*16-row;
+            const float joint=size>=256?2.0f/size:1.0f/size;
+            const bool mortar=bx<joint*8||by<joint*16;
+            const int period=std::max(1,(size+2)/3);
+            const float n=valueNoise(wrapCell(x/3,period),wrapCell(y/3,period),1);
+            return grayscale(mortar?.48f:.84f+n*.42f);
+        }
+        case WallTexture::Tile: {
+            // One square tile with a full joint at each wrap boundary.
+            const int seam=std::max(1,size/64);
+            return grayscale(x<seam||y<seam||x>=size-seam||y>=size-seam?.48f:1.0f);
+        }
+        case WallTexture::Dirt: {
+            // Parched earth: fine, irregular interlocking cracks and dry
+            // clay plates. Coherent granular detail instead of pixel blocks.
+            const float wx=u+.075f*(fbm(u,v,9,20)-.5f);
+            const float wy=v+.075f*(fbm(u,v,9,65)-.5f);
+            const auto c=cellular(wx,wy,9,102);
+            const float weather=fbm(u,v,7,121);
+            const float grit=noise(u,v,180,18);
+            const float fissure=1.0f-smoothRange(.012f,.047f,c.edge);
+            const float shoulder=1.0f-smoothRange(.04f,.14f,c.edge);
+            const float body=.82f+.22f*weather+.16f*c.tone+.12f*grit;
+            return grayscale(body-.43f*fissure-.07f*shoulder);
+        }
+        case WallTexture::Stucco: {
+            // Fine plaster: multi-scale clumps, pores and low contrast
+            // mineral variation. All fields are smooth and periodic.
+            const float wx=u+.013f*(fbm(u,v,18,32)-.5f);
+            const float wy=v+.013f*(fbm(u,v,18,51)-.5f);
+            const float patch=fbm(u,v,8,211);
+            const float relief=noise(wx,wy,118,230);
+            const float fine=noise(u,v,260,241);
+            const float pores=1.0f-smoothRange(.16f,.31f,noise(wx,wy,174,251));
+            const float shade=.77f+.48f*patch+.38f*(relief-.5f)+.18f*(fine-.5f)-.12f*pores;
+            return grayscale(shade);
+        }
+        case WallTexture::Sand: {
+            // Wind-rippled desert sand; integer harmonics plus periodic phase
+            // warp avoid visible straight repetition or broken ridge ends.
+            const float macro=fbm(u,v,5,311);
+            const float phase=6.2831853f*(3*u+10*v+1.4f*fbm(u,v,4,320));
+            const float ripple=std::sin(phase+.28f*std::sin(phase*2));
+            const float grains=noise(u,v,220,330);
+            const float small=fbm(u,v,40,340);
+            const float darker=smoothRange(.70f,.88f,grains)*.10f;
+            const float shade=.93f+.105f*ripple+.14f*(macro-.5f)+.12f*(small-.5f)-darker;
+            return grayscale(shade);
+        }
+        case WallTexture::Snow: {
+            // Packed powder: delicate undulating mounds and a bright, blue
+            // shaded crystalline granular surface.
+            const float macro=fbm(u,v,7,410);
+            const float relief=fbm(u+.022f*macro,v+.022f*macro,25,420);
+            const float grain=noise(u,v,260,430);
+            const float sparkle=smoothRange(.83f,.98f,grain)*.06f;
+            const float shade=.94f+.17f*(macro-.5f)+.14f*(relief-.5f)+.065f*(grain-.5f)+sparkle;
+            return {shade*.985f,shade,shade*1.02f};
+        }
+        case WallTexture::Ice: {
+            // Frozen water: blue translucent-looking plates with branching,
+            // snowy white fissures, fine trapped-bubble/frost detail, and
+            // mottled cloudy areas, not a water-surface or snow texture.
+            const float wx=u+.135f*(fbm(u,v,7,510)-.5f);
+            const float wy=v+.135f*(fbm(u,v,7,530)-.5f);
+            const auto c=cellular(wx,wy,6,550);
+            const auto secondary=cellular(wx,wy,14,560);
+            const float clouds=fbm(u,v,9,570);
+            const float micro=fbm(u,v,42,590);
+            const float width=.075f+.22f*clouds;
+            const float primary=(1.0f-smoothRange(.012f,width,c.edge)) * (.5f+.50f*clouds);
+            const float branch=(1.0f-smoothRange(.008f,.055f,secondary.edge))*.37f;
+            const float frost=std::clamp(std::max(primary,branch)+
+                .85f*smoothRange(.38f,.69f,clouds)+.11f*(micro-.5f),0.0f,1.0f);
+            const float body=.77f+.28f*c.tone+.20f*(clouds-.5f)+.13f*(micro-.5f);
+            return {mix(body*.80f,1.68f,frost),mix(body*.91f,1.39f,frost),
+                    mix(body,1.12f,frost)};
+        }
+        default: return grayscale(1.0f);
+    }
+}
 }  // namespace
 
 uint32_t wallColourOf(WallTexture kind) {
@@ -810,87 +959,34 @@ uint32_t wallColourOf(WallTexture kind) {
         case WallTexture::Stucco: return rgba(144, 140, 115);
         case WallTexture::Dirt:   return rgba(128, 84, 55);
         case WallTexture::Brick:  return rgba(129, 96, 73);
+        case WallTexture::Ice:    return rgba(130, 168, 204);
+        case WallTexture::Sand:   return rgba(220, 188, 150);
+        case WallTexture::Snow:   return rgba(240, 246, 255);
         default: break;
     }
     return rgba(255, 255, 255);
 }
+int wallTextureResolution(WallTexture kind) {
+    if (kind == WallTexture::None) return 0;
+    return kind == WallTexture::Brick || kind == WallTexture::Tile ? 256 : 1024;
+}
 
 std::vector<unsigned char> buildWallTexture(WallTexture kind, int size,
                                             uint32_t baseColour) {
-    std::vector<unsigned char> out;
-    if (kind == WallTexture::None || size <= 0 || size > 1024) return out;
-
-    out.assign(static_cast<size_t>(size) * size * 4, 255);
-    const float baseR = static_cast<float>(baseColour & 0xFF);
-    const float baseG = static_cast<float>((baseColour >> 8) & 0xFF);
-    const float baseB = static_cast<float>((baseColour >> 16) & 0xFF);
-
-    for (int y = 0; y < size; ++y) {
-        for (int x = 0; x < size; ++x) {
-            float shade = 1.0f;
-
-            switch (kind) {
-                // Helligkeit und Kontrast sind an Ravens Dateien angeglichen.
-                // Vorher war Putz mit einer Streuung von 9.7 fast glatt; im
-                // Original sind es 21.7 bei einer mittleren Helligkeit von
-                // 138 — also deutlich rauer und dunkler, als wir es hatten.
-                case WallTexture::Brick: {
-                    // Sechzehn Reihen zu acht Ziegeln, jede zweite um eine
-                    // halbe Ziegellaenge versetzt — wie Ravens brick.jpg
-                    // (256x256, Ziegel 32x16). Vorher acht Reihen zu vier:
-                    // jeder Ziegel doppelt so gross, und der Raum wirkte
-                    // daneben klein (Vergleich mit dem Original, 2.10.2026).
-                    const int rowHeight = size / 16;
-                    const int row = y / rowHeight;
-                    const int brickWidth = size / 8;
-                    const int offset = (row & 1) ? brickWidth / 2 : 0;
-                    const int inRow = (x + offset) % brickWidth;
-                    const int inColumn = y % rowHeight;
-
-                    const int joint = size >= 256 ? 2 : 1;   // Fuge wie im Original (2 px bei 256)
-                    const bool mortar = inRow < joint || inColumn < joint;
-                    // Dunkler als vorher: Ravens Ziegel liegen bei einer
-                    // mittleren Helligkeit von 103, unsere kamen auf 236.
-                    shade = mortar ? 0.48f : 0.84f + valueNoise(x / 3, y / 3, 1) * 0.42f;
-                    break;
-                }
-                case WallTexture::Dirt: {
-                    // Grobes Rauschen in zwei Groessen uebereinander. Eine
-                    // Groesse allein sieht aus wie Fernsehschnee.
-                    const float coarse = valueNoise(x / 8, y / 8, 2);
-                    const float fine = valueNoise(x / 2, y / 2, 3);
-                    shade = 0.74f + coarse * 0.36f + fine * 0.18f;
-                    break;
-                }
-                case WallTexture::Tile: {
-                    const int seam = std::max(1, size / 64);
-                    shade = (x < seam || y < seam || x >= size-seam || y >= size-seam) ? 0.48f : 1.0f;
-                    break;
-                }
-                case WallTexture::Stucco: {
-                    // Feines, gleichmaessiges Korn mit wenig Kontrast.
-                    // Deutlich rauer als der erste Entwurf. "Wenig Kontrast"
-                    // stand hier als Absicht, gemessen an Raven war es
-                    // schlicht zu wenig: Streuung 9.7 gegen 21.7.
-                    const float grain = valueNoise(x, y, 4);
-                    const float soft = valueNoise(x / 4, y / 4, 5);
-                    const float patch = valueNoise(x / 16, y / 16, 6);
-                    shade = 0.66f + grain * 0.32f + soft * 0.25f + patch * 0.17f;
-                    break;
-                }
-                default: break;
-            }
-
-            auto clamp255 = [](float v) {
-                const int i = static_cast<int>(v + 0.5f);
-                return static_cast<unsigned char>(i < 0 ? 0 : (i > 255 ? 255 : i));
-            };
-            const size_t at = (static_cast<size_t>(y) * size + x) * 4;
-            out[at + 0] = clamp255(baseR * shade);
-            out[at + 1] = clamp255(baseG * shade);
-            out[at + 2] = clamp255(baseB * shade);
-            out[at + 3] = 255;
-        }
+    if (kind == WallTexture::None || static_cast<int>(kind)<0 ||
+        static_cast<int>(kind)>static_cast<int>(WallTexture::Snow) || size<=0 || size>1024) return {};
+    std::vector<unsigned char> out(static_cast<size_t>(size)*size*4,255);
+    const float baseR=static_cast<float>(baseColour&255u);
+    const float baseG=static_cast<float>((baseColour>>8)&255u);
+    const float baseB=static_cast<float>((baseColour>>16)&255u);
+    const auto byte=[](float v){return static_cast<unsigned char>(std::clamp(v+.5f,0.0f,255.0f));};
+    for (int y=0;y<size;++y) for (int x=0;x<size;++x) {
+        const float u=(x+.5f)/size, v=(y+.5f)/size;
+        const auto sample=materialSample(kind,u,v,size,x,y);
+        const size_t at=(static_cast<size_t>(y)*size+x)*4;
+        out[at]=byte(baseR*sample.r);
+        out[at+1]=byte(baseG*sample.g);
+        out[at+2]=byte(baseB*sample.b);
     }
     return out;
 }

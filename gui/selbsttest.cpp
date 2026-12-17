@@ -993,11 +993,42 @@ public:
             s.push_back(pruefSchritt("View > " + name + " schaltet zurueck",
                                      [=] { return app->settings_.*wert == *vorher; }));
         }
-        // Raumtextur und Darstellungsart.
+        // Preview environments are exclusive; Draw Room off restores the floor.
+        menue(s, Str::MenuView, Str::ViewRoomStyle, Str::RoomEnclosed);
+        s.push_back(pruefSchritt("Enclosed", [] {
+            return app->settings_.roomStyle==0 && app->settings_.drawRoom;
+        }));
+        menue(s, Str::MenuView, Str::ViewDrawTerrainSky);
+        s.push_back(pruefSchritt("Terrain clears Draw Room", [] {
+            return app->settings_.roomStyle==3 && !app->settings_.drawRoom;
+        }));
+        menue(s, Str::MenuView, Str::ViewDrawRoom);
+        s.push_back(pruefSchritt("Draw Room clears Terrain", [] {
+            return app->settings_.roomStyle==0 && app->settings_.drawRoom;
+        }));
+        menue(s, Str::MenuView, Str::ViewDrawRoom);
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Draw Room off: floor only, no sky or sun", [] {
+            return app->settings_.roomStyle==1 && !app->settings_.drawRoom &&
+                app->roomMesh_.vertices.size()==4 && app->skyMesh_.vertices.empty() &&
+                app->sunMesh_.vertices.empty();
+        }));
+        menue(s, Str::MenuView, Str::ViewRoomStyle, Str::RoomNone);
+        s.push_back(warte(2));
+        s.push_back(pruefSchritt("Nothing: no room or collision", [] {
+            return app->settings_.roomStyle==2 && !app->settings_.drawRoom &&
+                app->roomMesh_.vertices.empty() && app->collisionPlanes().empty();
+        }));
+        menue(s, Str::MenuView, Str::ViewRoomStyle, Str::RoomEnclosed);
         const Str texturen[] = {Str::TextureNone, Str::TextureBrick, Str::TextureDirt,
-                                Str::TextureStucco};
-        for (int i = 0; i < 4; ++i) {
-            menue(s, Str::MenuView, Str::ViewTexturedRoom, texturen[i]);
+                                Str::TextureStucco, Str::TextureTile, Str::TextureIce,
+                                Str::TextureSand, Str::TextureSnow};
+        for (int i = 0; i < 8; ++i) {
+            s.push_back(klick(tr(Str::MenuView), "##main"));
+            s.push_back(klick(tr(Str::ViewRoomStyle), "##Menu"));
+            s.push_back(klick(tr(Str::ViewTexturedRoom), "##Menu"));
+            s.push_back(klick(tr(texturen[i]), "##Menu"));
+            s.push_back(menuesZu());
             s.push_back(pruefSchritt(std::string("Textured Room ") + tr(texturen[i]),
                                      [i] { return app->settings_.roomTexture == i; }));
             s.push_back(warte(2));

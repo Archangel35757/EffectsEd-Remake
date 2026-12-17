@@ -35,6 +35,9 @@ void App::drawGridSettingsDialog() {
     const std::string title=std::string(tr(Str::ViewGridSettings))+"###gridSettings";
     if(showGridSettings_) { ImGui::OpenPopup(title.c_str()); showGridSettings_=false; }
     if(!ImGui::BeginPopupModal(title.c_str(),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) return;
+    // Floor Only follows the fixed Tile/grid lattice; major spacing choices
+    // belong to the tessellated terrain. Minor-line visibility still applies.
+    ImGui::BeginDisabled(settings_.roomStyle!=3);
     if(ImGui::RadioButton("Base 8",gridDraftBase_==8)) { gridDraftBase_=8;gridDraftFeet_=8; }
     ImGui::SameLine();
     if(ImGui::RadioButton("Base 10",gridDraftBase_==10)) { gridDraftBase_=10;gridDraftFeet_=10; }
@@ -48,6 +51,7 @@ void App::drawGridSettingsDialog() {
         }
         ImGui::EndCombo();
     }
+    ImGui::EndDisabled();
     ImGui::Checkbox(tr(Str::GridMinorLines),&gridDraftMinor_);
     if(ImGui::Button(tr(Str::GridApply))) {
         settings_.gridBase=gridDraftBase_;settings_.gridMajorFeetSetting=gridDraftFeet_;
@@ -214,8 +218,12 @@ void App::drawMenuBar() {
         ImGui::Separator();
         ImGui::MenuItem(tr(Str::ViewDrawAxes), nullptr, &settings_.drawAxes);
         hint(Str::HintDrawAxes);
-        ImGui::MenuItem(tr(Str::ViewDrawRoom), nullptr, &settings_.drawRoom);
+        if (ImGui::MenuItem(tr(Str::ViewDrawRoom), nullptr, settings_.roomStyle == 0))
+            selectPreviewEnvironment(settings_.drawRoomToggleTarget());
         hint(Str::HintDrawRoom);
+        if (ImGui::MenuItem(tr(Str::ViewDrawTerrainSky), nullptr, settings_.roomStyle == 3,
+                            renderer_ && renderer_->supportsTerrain()))
+            selectPreviewEnvironment(settings_.terrainToggleTarget());
         ImGui::MenuItem(tr(Str::ViewDrawGrid), nullptr, &settings_.drawGrid);
         hint(Str::HintDrawGrid);
         ImGui::MenuItem(tr(Str::ViewDrawRulers), nullptr, &settings_.drawRulers);
@@ -226,43 +234,36 @@ void App::drawMenuBar() {
         if(ImGui::MenuItem(tr(Str::WindUIResetPennant))) for(float& v:settings_.windFlagPos)v=0;
         ImGui::Separator();
         if (ImGui::BeginMenu(tr(Str::ViewRoomStyle))) {
-            const Str labels[] = {Str::RoomEnclosed, Str::RoomOpenSky, Str::RoomTerrainSky, Str::RoomNone};
-            const int styles[] = {0, 1, 3, 2};
-            for (int k = 0; k < 4; ++k) {
-                const int style = styles[k];
-                const bool enabled = style != 3 || (renderer_ && renderer_->supportsTerrain());
-                if (ImGui::MenuItem(tr(labels[k]), nullptr, settings_.roomStyle == style, enabled)) {
-                    const int previous = settings_.roomStyle;
-                    settings_.roomStyle = style;
-                    if (previous != style)
-                        previewDirty_ = true; // rebuild precomputed particle collision paths
-                    geometryDirty_ = true;
-                    fitTerrainPending_ = false;
-                }
-            }
+            if (ImGui::MenuItem(tr(Str::RoomEnclosed), nullptr, settings_.roomStyle == 0))
+                selectPreviewEnvironment(0);
+            if (ImGui::MenuItem(tr(Str::RoomOpenSky), nullptr, settings_.roomStyle == 1))
+                selectPreviewEnvironment(1);
+            ImGui::Separator();
+            if (ImGui::MenuItem(tr(Str::RoomNone), nullptr, settings_.roomStyle == 2))
+                selectPreviewEnvironment(2);
+            ImGui::Separator();
             if (ImGui::BeginMenu(tr(Str::ViewTexturedRoom), settings_.roomStyle == 0 || settings_.roomStyle == 1)) {
-                // Reihenfolge wie im Original — aus der MENUE-Ressource, nicht
-                // aus der Reihenfolge der Dateinamen:
-                //
-                //     32883 No Texture   32884 Brick   32885 Dirt   32886 Stucco
-                //
-                // Ich hatte sie zwischenzeitlich umgedreht, weil die Dateinamen
-                // im Binary als `stucco, dirt, brick, none` stehen. Das ist die
-                // Ladereihenfolge des Programms, nicht die Anzeige — ein
-                // Fehlschluss aus der falschen Fundstelle.
-                const Str labels[] = {Str::TextureNone, Str::TextureBrick,
-                                      Str::TextureDirt, Str::TextureStucco, Str::TextureTile};
-                for (int i = 0; i < 5; ++i) {
-                    if (ImGui::MenuItem(tr(labels[i]), nullptr,
-                                        settings_.roomTexture == i)) {
-                        settings_.roomTexture = i;
-                        // Die Eckpunktfarbe des Raums haengt daran: mit Textur
-                        // weiss, ohne die Wandfarbe des Themas. Ohne dieses
-                        // Merkzeichen wechselt die Textur, die Faerbung aber
-                        // erst beim naechsten Anlass.
+                // Keep the persisted material IDs stable; display alphabetically.
+                struct Material { Str label; scene::WallTexture kind; };
+                const Material materials[] = {
+                    {Str::TextureBrick, scene::WallTexture::Brick},
+                    {Str::TextureDirt, scene::WallTexture::Dirt},
+                    {Str::TextureIce, scene::WallTexture::Ice},
+                    {Str::TextureSand, scene::WallTexture::Sand},
+                    {Str::TextureSnow, scene::WallTexture::Snow},
+                    {Str::TextureStucco, scene::WallTexture::Stucco},
+                    {Str::TextureTile, scene::WallTexture::Tile},
+                };
+                const auto chooseMaterial = [&](Str label, scene::WallTexture kind) {
+                    const int id = static_cast<int>(kind);
+                    if (ImGui::MenuItem(tr(label), nullptr, settings_.roomTexture == id)) {
+                        settings_.roomTexture = id;
                         geometryDirty_ = true;
                     }
-                }
+                };
+                for (const auto& material : materials) chooseMaterial(material.label, material.kind);
+                ImGui::Separator();
+                chooseMaterial(Str::TextureNone, scene::WallTexture::None);
                 ImGui::EndMenu();
             }
             ImGui::EndMenu();
@@ -590,7 +591,9 @@ void App::drawToolbar(float dpiScale) {
         separator();
         toggle("##axes", Icon::Axes, &settings_.drawAxes, Str::ToolDrawAxes);
         separator();
-        toggle("##room", Icon::Room, &settings_.drawRoom, Str::ToolDrawRoom);
+        if (iconButton("##room", Icon::Room, tr(Str::ToolDrawRoom),
+                       settings_.roomStyle == 0, iconSize))
+            selectPreviewEnvironment(settings_.drawRoomToggleTarget());
         ImGui::SameLine();
         toggle("##grid", Icon::Grid, &settings_.drawGrid, Str::ToolDrawGrid);
         separator();

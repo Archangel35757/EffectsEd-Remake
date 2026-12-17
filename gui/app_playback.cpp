@@ -644,7 +644,7 @@ std::vector<sim::Plane> App::collisionPlanes() const {
     }
 
     // Preview collision uses the same revised RoomSize as rendering.
-    const scene::RoomSize& r = roomSize_;
+    const scene::RoomSize r = scene::RoomSize::forWorldScale(settings_.worldScale);
     const bool open = style != scene::RoomStyle::Enclosed;
     const float hx = open ? r.groundHalfX : r.halfX;
     const float hy = open ? r.groundHalfY : r.halfY;

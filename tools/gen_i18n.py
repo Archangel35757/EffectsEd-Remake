@@ -163,7 +163,7 @@ S = [
  ("ToolPause","Pause Time", "Zeit anhalten", "暂停时间", "時間を一時停止"),
  ("ToolStop","Stop", "Anhalten", "停止", "停止"),
  ("ViewRoomStyle","Room Options", "Raumoptionen", "房间选项", "部屋オプション"),
- ("RoomEnclosed","Enclosed room", "Geschlossener Raum", "封闭房间", "閉じた部屋"),
+ ("RoomEnclosed","Enclosed Room", "Geschlossener Raum", "封闭房间", "閉じた部屋"),
  ("RoomOpenSky","Floor Only", "Nur Boden", "仅地面", "床のみ"),
  ("RoomNone","Nothing", "Nichts", "无", "なし"),
  ("RoomTerrainSky","Tessellated terrain/ocean and sky", "Tesselliertes Gelände/Meer und Himmel", "细分地形/海洋与天空", "分割地形/海洋と空"),
@@ -808,6 +808,10 @@ S = [
  ("WindUIFocus", "Focus", "Fokussieren", "聚焦", "フォーカス"),
  ("WindUIAddAxial", "Add Axial Flow", "Axialströmung hinzufügen", "添加轴向气流", "軸流を追加"),
  ("WindUIAxialCylinder", "Axial Flow Cylinder", "Axialströmungszylinder", "轴向气流圆柱", "軸流円柱"),
+ ("ViewDrawTerrainSky", "Draw Terrain/Ocean and Sky", "Gelände/Meer und Himmel zeichnen", "绘制地形／海洋及天空", "地形・海洋と空を表示"),
+ ("TextureIce", "Ice", "Eis", "冰", "氷"),
+ ("TextureSand", "Sand", "Sand", "沙", "砂"),
+ ("TextureSnow", "Snow", "Schnee", "雪", "雪"),
 ]
 
 # --- Formatplatzhalter pruefen -------------------------------------------

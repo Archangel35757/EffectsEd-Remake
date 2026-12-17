@@ -827,6 +827,10 @@ enum class Str {
     WindUIFocus,
     WindUIAddAxial,
     WindUIAxialCylinder,
+    ViewDrawTerrainSky,
+    TextureIce,
+    TextureSand,
+    TextureSnow,
     Count,
 };
 

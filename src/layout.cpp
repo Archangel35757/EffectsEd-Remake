@@ -124,7 +124,7 @@ std::string Settings::toIni() const {
     out << "windowH=" << window.height << "\n";
     out << "windowMaximized=" << (window.maximized ? 1 : 0) << "\n";
     out << "drawAxes=" << (drawAxes ? 1 : 0) << "\n";
-    out << "drawRoom=" << (drawRoom ? 1 : 0) << "\n";
+    out << "drawRoom=" << (roomStyle == 0 ? 1 : 0) << "\n";
     out << "drawGrid=" << (drawGrid ? 1 : 0) << "\n";
     out << "drawRulers=" << (drawRulers ? 1 : 0) << "\n";
     out << "drawMinorGrid=" << (drawMinorGrid ? 1 : 0) << "\n";
@@ -207,6 +207,7 @@ Settings Settings::fromIni(const std::string& text) {
     Settings s;
     bool sawPlaybackMode = false;
     bool independentRoomGrid = false;
+    bool sawRoomStyle = false, sawDrawRoom = false;
     std::istringstream in(text);
     std::string line;
     while (std::getline(in, line)) {
@@ -239,7 +240,7 @@ Settings Settings::fromIni(const std::string& text) {
         else if (key == "windowH") s.window.height = toInt();
         else if (key == "windowMaximized") s.window.maximized = toBool();
         else if (key == "drawAxes") s.drawAxes = toBool();
-        else if (key == "drawRoom") s.drawRoom = toBool();
+        else if (key == "drawRoom") { s.drawRoom = toBool(); sawDrawRoom = true; }
         else if (key == "drawGrid") s.drawGrid = toBool();
         else if (key == "drawRulers") s.drawRulers = toBool();
         else if (key == "drawMinorGrid") s.drawMinorGrid = toBool();
@@ -320,7 +321,7 @@ Settings Settings::fromIni(const std::string& text) {
             if (parts>>std::quoted(item.name)>>item.enabled && readZone(parts,item.zone) && item.zone.localZone() &&
                 s.localWind.size()<wind::Field::Capacity) s.localWind.push_back(item);
         }
-        else if (key == "roomStyle") s.roomStyle = toInt();
+        else if (key == "roomStyle") { s.roomStyle = toInt(); sawRoomStyle = true; }
         else if (key == "terrainWidth") s.terrainWidth = toFloat();
         else if (key == "terrainLength") s.terrainLength = toFloat();
         else if (key == "terrainElevation") s.terrainElevation = toFloat();
@@ -377,7 +378,7 @@ Settings Settings::fromIni(const std::string& text) {
             s.gridMajorFeetSetting = 0;
     }
     if (s.orientation < 0 || s.orientation > 5) s.orientation = 0;
-    if (s.roomTexture < 0 || s.roomTexture > 4) s.roomTexture = 0;
+    if (s.roomTexture < 0 || s.roomTexture > 7) s.roomTexture = 0;
     s.updateRenderMode();
     // Ein Nullvektor waere keine Richtung; dann lieber die Voreinstellung.
     if (s.windDirection[0] == 0.0f && s.windDirection[1] == 0.0f &&
@@ -390,13 +391,13 @@ Settings Settings::fromIni(const std::string& text) {
     for (float& value : s.windFlagPos) {
         if (!(value > -100000.0f && value < 100000.0f)) value = 0.0f;
     }
-    if (s.roomStyle < 0 || s.roomStyle > 3) s.roomStyle = 0;
-    if (!independentRoomGrid && s.roomStyle <= 1) {
-        // Preserve old visible surfaces/grid; old Draw Room disabled walls only.
-        if (!s.drawRoom && s.roomStyle == 0) s.roomStyle = 1;
-        s.drawRoom = !s.drawGrid || s.gridOverRoom;
-        s.drawGrid = s.drawGrid || s.gridOverRoom;
-    }
+    // Import older settings without allowing contradictory checkmarks.
+    // Explicit Floor/Nothing/Terrain always win over a stale Draw Room bit.
+    // An old Enclosed + Draw Room off means the legacy floor-only view.
+    if (!sawRoomStyle && sawDrawRoom) s.roomStyle = s.drawRoom ? 0 : 1;
+    if (s.roomStyle == 0 && sawDrawRoom && !s.drawRoom) s.roomStyle = 1;
+    if (!independentRoomGrid) s.drawGrid = s.drawGrid || s.gridOverRoom;
+    s.setRoomStyle(s.roomStyle);
     s.gridOverRoom = false;
     if (!(s.terrainWidth > 0.0f && s.terrainWidth <= 65536.0f &&
           s.terrainLength > 0.0f && s.terrainLength <= 65536.0f &&

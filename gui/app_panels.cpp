@@ -35,7 +35,7 @@ void App::drawGridSettingsDialog() {
     const std::string title=std::string(tr(Str::ViewGridSettings))+"###gridSettings";
     if(showGridSettings_) { ImGui::OpenPopup(title.c_str()); showGridSettings_=false; }
     if(!ImGui::BeginPopupModal(title.c_str(),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) return;
-    // Room/Floor/Nothing follow the fixed Tile/grid lattice. Only terrain
+    // Room/Floor/Nothing follow the fixed measurement lattice. Only terrain
     // accepts an independent major interval; minor visibility applies to all.
     if (settings_.roomStyle==3) {
     if(ImGui::RadioButton("Base 8",gridDraftBase_==8)) { gridDraftBase_=8;gridDraftFeet_=8; }
@@ -52,7 +52,7 @@ void App::drawGridSettingsDialog() {
         ImGui::EndCombo();
     }
     } else {
-        const float major=scene::roomTileSize(settings_.worldScale);
+        const float major=scene::roomMajorGridSize(settings_.worldScale);
         ImGui::Text("%s: %g u (%g ft)",tr(Str::GridMajorFeet),
                     double(major),double(major/settings_.worldScale));
     }

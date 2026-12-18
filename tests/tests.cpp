@@ -3558,18 +3558,53 @@ void testScene() {
 
     for (float scale : {8.0f, 10.0f, 16.0f}) {
         const RoomSize aligned = RoomSize::forWorldScale(scale);
-        const float tile = roomTileSize(scale);
-        check(tile == (scale == 10.0f ? 20.0f : 16.0f), "Approved Tile/grid spacing");
+        const float tile = roomTileSize();
+        const float grid = roomMajorGridSize(scale);
+        check(tile == 80.0f, "Approved universal 80-unit Tile panel");
+        check(grid == (scale == 10.0f ? 20.0f : 16.0f) &&
+              std::fmod(tile, grid) == 0.0f, "Preserve major grid; Tile spans whole grid squares");
         check(aligned.halfX == 160.0f && aligned.halfY == 240.0f &&
               aligned.height() == 160.0f, "Approved room dimensions");
         check(aligned.floorZ == (scale == 10.0f ? -20.0f : -16.0f),
               "Scale-specific floor elevation");
         for (float boundary : {aligned.halfX, aligned.halfY, aligned.floorZ, aligned.ceilingZ}) {
-            check(std::fmod(boundary, tile) == 0.0f, "Room boundary on tile grid");
+            check(std::fmod(boundary, grid) == 0.0f, "Room boundary on measurement grid");
             check(std::fmod(boundary, scale) == 0.0f, "Room boundary on nominal foot ruler");
         }
         check(aligned.groundHalfX == 400.0f && aligned.groundHalfY == 600.0f,
               "Preserve outdoor dimensions");
+        for (float span : {2*aligned.halfX, 2*aligned.halfY, aligned.height(),
+                           2*aligned.groundHalfX, 2*aligned.groundHalfY})
+            check(std::fmod(span, tile) == 0.0f, "Environment spans whole 80-unit panels");
+        Mesh tiled = buildRoom(aligned, scale, rgba(255,255,255));
+        const Mesh original = tiled;
+        mapRoomTextureUV(tiled, aligned, WallTexture::Tile);
+        bool completePanels = true, sameGeometry = true;
+        for (size_t i=0; i<tiled.vertices.size(); ++i) {
+            const auto& v = tiled.vertices[i];
+            const size_t face = i/4;
+            const float u = (face<4 ? v.pos[0] : v.pos[1])/tile;
+            const float w = -(face<2 ? v.pos[1] : v.pos[2]-aligned.floorZ)/tile;
+            completePanels &= v.uv[0] == u && v.uv[1] == w &&
+                u == std::round(u) && w == std::round(w);
+            sameGeometry &= v.colour == original.vertices[i].colour;
+            for (int k=0; k<3; ++k) sameGeometry &= v.pos[k] == original.vertices[i].pos[k];
+        }
+        check(completePanels, "All enclosed Tile faces have full panels and aligned seams");
+        check(sameGeometry && tiled.indices == original.indices, "Tile UV change only");
+        Mesh floor = buildRoomLit(aligned, scale, rgba(255,255,255), RoomStyle::OpenSky,
+                                  {0,0,1}, 0.5f, false);
+        mapRoomTextureUV(floor, aligned, WallTexture::Tile);
+        check(floor.vertices.size()==4 && floor.vertices[2].uv[0]-floor.vertices[0].uv[0]==10.0f &&
+              floor.vertices[0].uv[1]-floor.vertices[2].uv[1]==15.0f,
+              "Floor Only covers 10 by 15 repeats without shifting the centered grid");
+        Mesh brick = original;
+        mapRoomTextureUV(brick, aligned, WallTexture::Brick);
+        bool unchanged = true;
+        for (size_t i=0; i<brick.vertices.size(); ++i)
+            for (int k=0; k<2; ++k)
+                unchanged &= brick.vertices[i].uv[k] == original.vertices[i].uv[k]*0.25f;
+        check(unchanged, "Non-Tile texture repetition unchanged");
     }
     RoomSize size;
     const float worldScale = 16.0f;
@@ -3718,27 +3753,27 @@ void testScene() {
           wallYHit.hit && std::fabs(wallYHit.point.y-240)<0.01f,
           "revised collision bounds match room geometry");
     for (float scale : {8.0f, 10.0f, 16.0f}) {
-        const float tile = roomTileSize(scale);
+        const float spacing = roomMajorGridSize(scale);
         const auto near = roomGridIntervals(scale, true, 10.0f);
         const auto mid = roomGridIntervals(scale, true, 3.0f, near);
         // For a WARS fine grid at 15 pixels, hysteresis retains the fine
         // spacing until its 14 px coarsen threshold is crossed.
         const auto coarser = roomGridIntervals(scale, true, 2.5f, mid);
         const auto far = roomGridIntervals(scale, true, 0.7f, coarser);
-        check(near.major==tile && mid.major==tile && coarser.major==tile &&
-              far.major==tile && near.minor==tile/4 &&
-              coarser.minor==tile/2 && far.minor==0,
+        check(near.major==spacing && mid.major==spacing && coarser.major==spacing &&
+              far.major==spacing && near.minor==spacing/4 &&
+              coarser.minor==spacing/2 && far.minor==0,
               "Room/Floor: adaptive minors with scale-specific fixed major lattice");
         const auto restored = roomGridIntervals(scale,true,10.0f,far);
-        check(restored.major==tile && restored.minor==near.minor,
+        check(restored.major==spacing && restored.minor==near.minor,
               "Room/Floor: zooming in restores fine grid");
         check(roomGridIntervals(scale,false,10.0f,near).minor==0 &&
               roomGridIntervals(scale,true,0.0f,near).minor==0,
               "Room/Floor: minor toggle and invalid zoom");
-        const float ppu=15.0f/(tile/4);
-        const auto fineHeld=roomGridIntervals(scale,true,ppu,{tile,tile/4});
-        const auto coarseHeld=roomGridIntervals(scale,true,ppu,{tile,tile/2});
-        check(fineHeld.minor==tile/4 && coarseHeld.minor==tile/2,
+        const float ppu=15.0f/(spacing/4);
+        const auto fineHeld=roomGridIntervals(scale,true,ppu,{spacing,spacing/4});
+        const auto coarseHeld=roomGridIntervals(scale,true,ppu,{spacing,spacing/2});
+        check(fineHeld.minor==spacing/4 && coarseHeld.minor==spacing/2,
               "Room grid hysteresis avoids flickering subdivisions");
         const auto room = RoomSize::forWorldScale(scale);
         const auto fineGrid = buildReferenceGrid(room,near,minor,major,zero,true);
@@ -3755,12 +3790,12 @@ void testScene() {
             const auto& a=farGrid.vertices[i]; const auto& b=farGrid.vertices[i+1];
             bool constantAligned=false;
             for (int k=0;k<3;++k) if (a.pos[k]==b.pos[k]) {
-                const float q=a.pos[k]/tile;
+                const float q=a.pos[k]/spacing;
                 constantAligned |= std::fabs(q-std::round(q)) < 0.0001f;
             }
             aligned &= constantAligned;
         }
-        check(aligned,"Room major lines retain Tile alignment at every zoom");
+        check(aligned,"Room major lines retain measurement alignment at every zoom");
         // Nothing has no room mesh/collision, but a floor-shaped grid remains
         // independently available to the renderer.
         const auto nothing = buildRoomLit(room,scale,0,RoomStyle::None,{0,0,1},0.5f,false);

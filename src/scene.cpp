@@ -181,7 +181,7 @@ int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous) {
 
 GridIntervals roomGridIntervals(float worldScale, bool minors, float pixelsPerUnit,
                                 GridIntervals previous) {
-    const float major = roomTileSize(worldScale);
+    const float major = roomMajorGridSize(worldScale);
     if (!minors || !(pixelsPerUnit > 0) || !std::isfinite(pixelsPerUnit))
         return {major, 0};
     const float steps[] = {major * 0.25f, major * 0.5f, 0};
@@ -692,6 +692,21 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
     addQuad(mesh, f10, c10, c11, f11, shadeFor({-1, 0, 0}, 0.78f), kRepeats);  // +X
     mapUV();
     return mesh;
+}
+
+void mapRoomTextureUV(Mesh& mesh, const RoomSize& size, WallTexture kind) {
+    const bool tile = kind == WallTexture::Tile;
+    const float repeat = tile ? roomTileSize() : 80.0f;
+    for (size_t i = 0; i < mesh.vertices.size(); ++i) {
+        auto& v = mesh.vertices[i];
+        v.uv[0] *= 20.0f / repeat;
+        v.uv[1] *= 20.0f / repeat;
+        // Room mesh order: floor, ceiling, then four walls. The floor and
+        // ceiling Z coordinates are multiples of the major grid (not 80).
+        // Anchor vertical Tile seams to the floor, not to world Z=0.
+        if (tile && i / 4 >= 2)
+            v.uv[1] = -(v.pos[2] - size.floorZ) / repeat;
+    }
 }
 
 Mesh buildSky(float radiusUnits, const camera::Vec3& sunDirection,

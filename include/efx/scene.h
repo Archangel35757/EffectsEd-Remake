@@ -109,7 +109,13 @@ struct RoomSize {
 // Keep original persisted material IDs 0-4 unchanged.
 enum class WallTexture { None, Brick, Dirt, Stucco, Tile, Ice, Sand, Snow };
 int wallTextureResolution(WallTexture kind);
-constexpr float roomTileSize(float worldScale) { return worldScale == 10.0f ? 20.0f : 16.0f; }
+// Measurement lattice and material repeat are intentionally independent.
+constexpr float roomMajorGridSize(float worldScale) { return worldScale == 10.0f ? 20.0f : 16.0f; }
+constexpr float roomTileSize() { return 80.0f; }
+// Map the procedural Room/Floor texture. Tile walls start at floor height
+// so every enclosed face has complete panels; horizontal UVs stay on the
+// origin-based grid, including the centered Floor Only plane.
+void mapRoomTextureUV(Mesh& mesh, const RoomSize& size, WallTexture kind);
 
 std::vector<unsigned char> buildWallTexture(WallTexture kind, int size,
                                             uint32_t baseColour);

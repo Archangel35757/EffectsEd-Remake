@@ -268,14 +268,9 @@ void App::rebuildGeometry() {
     roomMesh_ = scene::buildRoomLit(roomSize_, worldScale, packColour(wall), style,
                                     sun, settings_.sunAmbient,
                                     settings_.sunEnabled && style != scene::RoomStyle::OpenSky, true);
-    // Room/Ground UVs are world-aligned. The three legacy textures repeat
-    // every 80 units; Tile follows the scale-specific major grid lattice.
-    const bool tile = settings_.roomTexture == static_cast<int>(scene::WallTexture::Tile);
-    const float repeat = tile ? scene::roomTileSize(worldScale) : 80.0f;
-    for (auto& vertex : roomMesh_.vertices) {
-        vertex.uv[0] *= 20.0f / repeat;
-        vertex.uv[1] *= 20.0f / repeat;
-    }
+    // Material repetition is independent of measurement grid/ruler scales.
+    scene::mapRoomTextureUV(roomMesh_, roomSize_,
+                            static_cast<scene::WallTexture>(settings_.roomTexture));
 
     // Himmel und Sonne nur draussen. Der Radius liegt weit hinter dem Raum,
     // aber deutlich vor der fernen Ebene — sonst wird die Kuppel weggeklippt.
@@ -1256,7 +1251,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                                     (2.0f * std::max(0.01f, camera_.distance()));
         const bool enclosed = settings_.roomStyle == 0;
         const auto previous = gridDirty_ ? scene::GridIntervals{} : gridIntervals_;
-        // Legacy Room/Floor/Nothing: keep the exact Tile lattice; only
+        // Legacy Room/Floor/Nothing: keep the exact major lattice; only
         // subdivisions adapt. Preserve the independent ocean algorithm.
         const float minimum = settings_.worldScale == 10 ? 10.0f : 8.0f;
         const auto intervals = !terrainActive

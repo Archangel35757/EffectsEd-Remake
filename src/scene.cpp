@@ -179,14 +179,36 @@ int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous) {
     return level;
 }
 
-GridIntervals roomGridIntervals(float pixelsPerUnit, float previousMinor) {
-    const float steps[] = {1, 2, 5, 10, 0};
-    int i = 2;
-    for (int k = 0; k < 5; ++k) if (steps[k] == previousMinor) i = k;
-    if (!(pixelsPerUnit > 0) || !std::isfinite(pixelsPerUnit)) return {20, 0};
-    while (i < 4 && steps[i] * pixelsPerUnit < 8) ++i;
-    while (i > 0 && steps[i-1] * pixelsPerUnit >= 12) --i;
-    return {20, steps[i]};
+GridIntervals roomGridIntervals(float worldScale, bool minors, float pixelsPerUnit,
+                                GridIntervals previous) {
+    const float major = roomTileSize(worldScale);
+    if (!minors || !(pixelsPerUnit > 0) || !std::isfinite(pixelsPerUnit))
+        return {major, 0};
+    const float steps[] = {major * 0.25f, major * 0.5f, 0};
+    int i = 0;
+    // The old state is meaningful only for this same major lattice.
+    // Different thresholds in each direction avoid flicker at zoom boundaries.
+    if (previous.major == major) {
+        for (int k = 0; k < 3; ++k) if (previous.minor == steps[k]) i = k;
+        while (i < 2 && steps[i] * pixelsPerUnit < 14.0f) ++i;
+        while (i > 0 && steps[i-1] * pixelsPerUnit >= 18.0f) --i;
+    } else {
+        while (i < 2 && steps[i] * pixelsPerUnit < 16.0f) ++i;
+    }
+    return {major, steps[i]};
+}
+
+GridColours roomGridColours(uint32_t surfaceColour) {
+    // The luminance estimate is for contrast in the displayed preview, not
+    // physical light transport. Major and minor use the same neutral polarity.
+    // A nearly opaque major line and faint minor line preserve hierarchy on
+    // black, dark themes, light materials and custom background colours.
+    const float luma = 0.2126f * (surfaceColour & 255u) +
+                       0.7152f * ((surfaceColour >> 8) & 255u) +
+                       0.0722f * ((surfaceColour >> 16) & 255u);
+    const int level = luma < 115.0f ? 230 : 25;
+    return {rgba(level, level, level, 60), rgba(level, level, level, 242),
+            rgba(level, level, level, 255)};
 }
 
 GridIntervals outdoorGridIntervals(float major, int base, bool minors,
@@ -787,7 +809,7 @@ Mesh buildSunDisc(const camera::Vec3& sunDirection, float radiusUnits,
     };
     emit(centre, colour);
     const float radii[] = {0.94f, 1.0f, 1.65f, 2.4f};
-    const unsigned alpha[] = {255, 220, 45, 0};
+    const unsigned alpha[] = {255, 240, 35, 0};
     for (int ring = 0; ring < 4; ++ring) {
         const uint32_t c = (colour & 0x00FFFFFFu) |
             (((colour >> 24) * alpha[ring] / 255u) << 24);

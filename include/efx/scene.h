@@ -214,7 +214,13 @@ void appendWireEdges(const Mesh& mesh, std::vector<Vertex>& out);
 
 // Major and minor intervals in game units; minor == 0 hides subdivisions.
 struct GridIntervals { float major = 0, minor = 0; };
-GridIntervals roomGridIntervals(float pixelsPerUnit, float previousMinor = 5);
+// The room's major spacing is locked to Tile; subdivisions coarsen from
+// quarter-cell to half-cell, then disappear with distance. Never go finer.
+GridIntervals roomGridIntervals(float worldScale, bool minors, float pixelsPerUnit,
+                                GridIntervals previous = {});
+struct GridColours { uint32_t minor, major, zero; };
+// Pick a legible neutral grid on both dark and bright Room/Floor surfaces.
+GridColours roomGridColours(uint32_t surfaceColour);
 GridIntervals outdoorGridIntervals(float major, int base, bool minors,
                                    float pixelsPerUnit, GridIntervals previous = {}, float minimumMinor = 0);
 LineSet buildReferenceGrid(const RoomSize& size, GridIntervals intervals,

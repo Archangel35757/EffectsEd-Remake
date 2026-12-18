@@ -3717,10 +3717,67 @@ void testScene() {
           wallXHit.hit && std::fabs(wallXHit.point.x-160)<0.01f &&
           wallYHit.hit && std::fabs(wallYHit.point.y-240)<0.01f,
           "revised collision bounds match room geometry");
-    check(roomGridIntervals(0.1f).minor == 0 && roomGridIntervals(1,5).minor == 10 &&
-          roomGridIntervals(2,5).minor == 5 && roomGridIntervals(6,5).minor == 2 &&
-          roomGridIntervals(12,2).minor == 1 && roomGridIntervals(100,1).major == 20,
-          "fixed major and adaptive minor room intervals");
+    for (float scale : {8.0f, 10.0f, 16.0f}) {
+        const float tile = roomTileSize(scale);
+        const auto near = roomGridIntervals(scale, true, 10.0f);
+        const auto mid = roomGridIntervals(scale, true, 3.0f, near);
+        // For a WARS fine grid at 15 pixels, hysteresis retains the fine
+        // spacing until its 14 px coarsen threshold is crossed.
+        const auto coarser = roomGridIntervals(scale, true, 2.5f, mid);
+        const auto far = roomGridIntervals(scale, true, 0.7f, coarser);
+        check(near.major==tile && mid.major==tile && coarser.major==tile &&
+              far.major==tile && near.minor==tile/4 &&
+              coarser.minor==tile/2 && far.minor==0,
+              "Room/Floor: adaptive minors with scale-specific fixed major lattice");
+        const auto restored = roomGridIntervals(scale,true,10.0f,far);
+        check(restored.major==tile && restored.minor==near.minor,
+              "Room/Floor: zooming in restores fine grid");
+        check(roomGridIntervals(scale,false,10.0f,near).minor==0 &&
+              roomGridIntervals(scale,true,0.0f,near).minor==0,
+              "Room/Floor: minor toggle and invalid zoom");
+        const float ppu=15.0f/(tile/4);
+        const auto fineHeld=roomGridIntervals(scale,true,ppu,{tile,tile/4});
+        const auto coarseHeld=roomGridIntervals(scale,true,ppu,{tile,tile/2});
+        check(fineHeld.minor==tile/4 && coarseHeld.minor==tile/2,
+              "Room grid hysteresis avoids flickering subdivisions");
+        const auto room = RoomSize::forWorldScale(scale);
+        const auto fineGrid = buildReferenceGrid(room,near,minor,major,zero,true);
+        const auto farGrid = buildReferenceGrid(room,far,minor,major,zero,true);
+        check(farGrid.vertices.size()<fineGrid.vertices.size() &&
+              !farGrid.vertices.empty(), "Zoom drops subdivisions, not major grid");
+        bool aligned=true;
+        for (const auto& v : farGrid.vertices) {
+            // At least the line's varying coordinate or constant axis is
+            // on the shared lattice. Validate constant line coordinates below.
+            aligned &= v.colour==major || v.colour==zero;
+        }
+        for (size_t i=0;i+1<farGrid.vertices.size();i+=2) {
+            const auto& a=farGrid.vertices[i]; const auto& b=farGrid.vertices[i+1];
+            bool constantAligned=false;
+            for (int k=0;k<3;++k) if (a.pos[k]==b.pos[k]) {
+                const float q=a.pos[k]/tile;
+                constantAligned |= std::fabs(q-std::round(q)) < 0.0001f;
+            }
+            aligned &= constantAligned;
+        }
+        check(aligned,"Room major lines retain Tile alignment at every zoom");
+        // Nothing has no room mesh/collision, but a floor-shaped grid remains
+        // independently available to the renderer.
+        const auto nothing = buildRoomLit(room,scale,0,RoomStyle::None,{0,0,1},0.5f,false);
+        const auto reference = buildReferenceGrid(room,far,minor,major,zero,false);
+        check(nothing.vertices.empty() && !reference.vertices.empty(),
+              "Nothing can display an independent floor reference grid");
+    }
+    for (uint32_t surface : {rgba(0,0,0),rgba(56,70,60),rgba(130,130,130),rgba(220,220,220)}) {
+        const auto colors=roomGridColours(surface);
+        const unsigned level=colors.major&255u;
+        check((colors.major>>24) >= 230 && (colors.minor>>24) <= 80 &&
+              (colors.minor&0xFFFFFFu)==(colors.major&0xFFFFFFu) &&
+              (colors.zero>>24) >= (colors.major>>24),
+              "Major grid contrast dominates minor lines");
+        check(level==(surface==rgba(0,0,0)||surface==rgba(56,70,60)?230u:25u),
+              "Grid switches polarity on dark and light surfaces");
+    }
     check(outdoorGridIntervals(100,10,true,2).minor == 10 &&
           outdoorGridIntervals(128,8,false,2).minor == 0 &&
           outdoorGridIntervals(100,10,true,0.01f).major > 100,
@@ -3865,6 +3922,12 @@ void testScene() {
         // --- Sonnenscheibe -------------------------------------------------
         const Mesh disc = buildSunDisc(sun, 4000.0f, 120.0f, rgba(255, 250, 220));
         check(disc.vertices.size() == 257 && disc.indices.size() == 1344, "circular sun with four radial rings");
+        check(disc.vertices[0].colour == rgba(255,250,220) &&
+              (disc.vertices[1].colour>>24)==255 &&
+              (disc.vertices[65].colour>>24)>=235 &&
+              (disc.vertices[129].colour>>24)<50 &&
+              (disc.vertices[193].colour>>24)==0,
+              "Sun core remains opaque and distinct from its soft halo");
         efx::camera::Vec3 centre{};
         for (const auto& v : disc.vertices) {
             centre = centre + efx::camera::Vec3{v.pos[0], v.pos[1], v.pos[2]};

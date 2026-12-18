@@ -1013,11 +1013,21 @@ public:
                 app->roomMesh_.vertices.size()==4 && app->skyMesh_.vertices.empty() &&
                 app->sunMesh_.vertices.empty();
         }));
+        auto previousGrid = std::make_shared<bool>();
+        s.push_back(tu("Enable independent grid", [=] {
+            *previousGrid=app->settings_.drawGrid;
+            app->settings_.drawGrid=true;
+        }));
         menue(s, Str::MenuView, Str::ViewRoomStyle, Str::RoomNone);
         s.push_back(warte(2));
-        s.push_back(pruefSchritt("Nothing: no room or collision", [] {
+        s.push_back(pruefSchritt("Nothing: no room or collision; grid remains", [] {
             return app->settings_.roomStyle==2 && !app->settings_.drawRoom &&
-                app->roomMesh_.vertices.empty() && app->collisionPlanes().empty();
+                app->roomMesh_.vertices.empty() && app->collisionPlanes().empty() &&
+                app->settings_.drawGrid && !app->gridDirty_ &&
+                !app->gridLines_.vertices.empty();
+        }));
+        s.push_back(tu("Restore grid toggle", [=] {
+            app->settings_.drawGrid=*previousGrid;
         }));
         menue(s, Str::MenuView, Str::ViewRoomStyle, Str::RoomEnclosed);
         const Str texturen[] = {Str::TextureNone, Str::TextureBrick, Str::TextureDirt,

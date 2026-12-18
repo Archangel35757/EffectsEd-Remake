@@ -285,7 +285,7 @@ void App::rebuildGeometry() {
                                    packColour(p.skyZenith), packColour(p.sunGlow));
         sunMesh_ = settings_.drawSunDisc && settings_.sunEnabled
                        ? scene::buildSunDisc(sun, radius, radius * 0.03f,
-                                             packColour(p.sunGlow))
+                                             scene::rgba(255, 247, 218))
                        : scene::Mesh{};
     } else {
         skyMesh_ = scene::Mesh{};
@@ -1248,25 +1248,23 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         lastMarks_ = 0;
     }
     const bool terrainActive = settings_.roomStyle == 3 && renderer->supportsTerrain();
-    const bool drawGridLines = settings_.drawGrid && settings_.roomStyle != 2;
+    // Nothing hides solid Room/Floor geometry and collision, not measuring aids.
+    const bool drawGridLines = settings_.drawGrid;
     const bool gridOverRoom = drawGridLines;
     if (drawGridLines && !overdraw) {
         const float pixelsPerUnit = innerH * std::fabs(proj[5]) /
                                     (2.0f * std::max(0.01f, camera_.distance()));
         const bool enclosed = settings_.roomStyle == 0;
         const auto previous = gridDirty_ ? scene::GridIntervals{} : gridIntervals_;
-        const float minimum = terrainActive
-            ? (settings_.worldScale == 10 ? 10.0f : 8.0f)
-            : (settings_.worldScale == 10 ? 5.0f : 4.0f);
-        // Legacy Room and Ground share the same origin-anchored lattice as
-        // acoustic Tile. Terrain/Ocean retains its independent adaptive grid.
-        const bool legacyGrid = !terrainActive;
-        const float major = legacyGrid ? scene::roomTileSize(settings_.worldScale)
-            : settings_.worldScale * settings_.gridMajorFeet();
-        const auto intervals = legacyGrid
-            ? scene::GridIntervals{major, settings_.drawMinorGrid ? minimum : 0.0f}
-            : scene::outdoorGridIntervals(major, settings_.gridSubdivision(),
-                settings_.drawMinorGrid, pixelsPerUnit, previous, minimum);
+        // Legacy Room/Floor/Nothing: keep the exact Tile lattice; only
+        // subdivisions adapt. Preserve the independent ocean algorithm.
+        const float minimum = settings_.worldScale == 10 ? 10.0f : 8.0f;
+        const auto intervals = !terrainActive
+            ? scene::roomGridIntervals(settings_.worldScale, settings_.drawMinorGrid,
+                                       pixelsPerUnit, previous)
+            : scene::outdoorGridIntervals(settings_.worldScale * settings_.gridMajorFeet(),
+                settings_.gridSubdivision(), settings_.drawMinorGrid,
+                pixelsPerUnit, previous, minimum);
         if (gridDirty_ || intervals.major != gridIntervals_.major ||
             intervals.minor != gridIntervals_.minor) {
             gridIntervals_ = intervals;
@@ -1276,10 +1274,30 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                 gridSize.groundHalfY = settings_.terrainLength * 0.5f;
                 gridSize.floorZ = settings_.terrainElevation;
             }
-            // Reference colors are independent of the authored surface.
+            // Leave the approved terrain grid's appearance unchanged. For the
+            // Room/Floor, choose neutral contrast against the representative
+            // surface (including its actual tint and light); Nothing uses the
+            // selected background with a floor-shaped reference grid.
+            scene::GridColours colours{scene::rgba(155, 155, 155, 180),
+                scene::rgba(65, 65, 65), scene::rgba(65, 65, 65)};
+            if (!terrainActive) {
+                uint32_t surface = packColour({bgR, bgG, bgB, 1.0f});
+                if (!roomMesh_.vertices.empty()) {
+                    surface = roomMesh_.vertices.front().colour;
+                    if (settings_.roomTexture != 0) {
+                        const auto material = scene::wallColourOf(
+                            static_cast<scene::WallTexture>(settings_.roomTexture));
+                        const auto channel = [&](int shift) {
+                            return int(((surface >> shift) & 255u) *
+                                       ((material >> shift) & 255u) / 255u);
+                        };
+                        surface = scene::rgba(channel(0), channel(8), channel(16));
+                    }
+                }
+                colours = scene::roomGridColours(surface);
+            }
             gridLines_ = scene::buildReferenceGrid(gridSize, intervals,
-                scene::rgba(155, 155, 155, 180), scene::rgba(65, 65, 65),
-                scene::rgba(65, 65, 65), enclosed);
+                colours.minor, colours.major, colours.zero, enclosed);
             gridDirty_ = false;
         }
     }

@@ -35,9 +35,9 @@ void App::drawGridSettingsDialog() {
     const std::string title=std::string(tr(Str::ViewGridSettings))+"###gridSettings";
     if(showGridSettings_) { ImGui::OpenPopup(title.c_str()); showGridSettings_=false; }
     if(!ImGui::BeginPopupModal(title.c_str(),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) return;
-    // Floor Only follows the fixed Tile/grid lattice; major spacing choices
-    // belong to the tessellated terrain. Minor-line visibility still applies.
-    ImGui::BeginDisabled(settings_.roomStyle!=3);
+    // Room/Floor/Nothing follow the fixed Tile/grid lattice. Only terrain
+    // accepts an independent major interval; minor visibility applies to all.
+    if (settings_.roomStyle==3) {
     if(ImGui::RadioButton("Base 8",gridDraftBase_==8)) { gridDraftBase_=8;gridDraftFeet_=8; }
     ImGui::SameLine();
     if(ImGui::RadioButton("Base 10",gridDraftBase_==10)) { gridDraftBase_=10;gridDraftFeet_=10; }
@@ -51,7 +51,11 @@ void App::drawGridSettingsDialog() {
         }
         ImGui::EndCombo();
     }
-    ImGui::EndDisabled();
+    } else {
+        const float major=scene::roomTileSize(settings_.worldScale);
+        ImGui::Text("%s: %g u (%g ft)",tr(Str::GridMajorFeet),
+                    double(major),double(major/settings_.worldScale));
+    }
     ImGui::Checkbox(tr(Str::GridMinorLines),&gridDraftMinor_);
     if(ImGui::Button(tr(Str::GridApply))) {
         settings_.gridBase=gridDraftBase_;settings_.gridMajorFeetSetting=gridDraftFeet_;
@@ -268,8 +272,7 @@ void App::drawMenuBar() {
             }
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem(tr(Str::ViewGridSettings), nullptr, false,
-                            settings_.roomStyle == 1 || settings_.roomStyle == 3)) {
+        if (ImGui::MenuItem(tr(Str::ViewGridSettings))) {
             gridDraftBase_ = settings_.gridSubdivision();
             gridDraftFeet_ = settings_.gridMajorFeet();
             gridDraftMinor_ = settings_.drawMinorGrid;
@@ -1324,7 +1327,7 @@ void App::drawStatusBar() {
                   tr(Str::StatusActive), lastAlive_, tr(Str::StatusDrawn), lastDrawn_,
                   tr(Str::StatusScheduled), lastScheduled_, tr(Str::StatusMarks), lastMarks_,
                   static_cast<double>(ImGui::GetIO().Framerate));
-    if (!startTabActive_ && settings_.drawGrid && settings_.roomStyle != 2 &&
+    if (!startTabActive_ && settings_.drawGrid &&
         !settings_.effectOverdraw) {
         char gridStatus[160];
         const double major=gridIntervals_.major, minor=gridIntervals_.minor;

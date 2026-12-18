@@ -1858,7 +1858,18 @@ void testLayout() {
         check(efx::layout::Settings::fromIni("roomStyle=2\n").roomStyle == 2,
               "legacy Nothing environment remains value 2");
         const auto invalid = efx::layout::Settings::fromIni("terrainSpacing=0\n");
-        check(invalid.terrainSpacing == 8.0f, "invalid terrain settings reset");
+        check(invalid.terrainSpacing == 8.0f &&
+              invalid.terrainWidth == 1280.0f && invalid.terrainLength == 1280.0f,
+              "invalid terrain settings reset to the square default");
+        const auto migrated = efx::layout::Settings::fromIni(
+            "terrainWidth=800\nterrainLength=1200\nterrainSpacing=16\n");
+        check(migrated.terrainWidth == 1280.0f && migrated.terrainLength == 1280.0f &&
+              migrated.terrainSpacing == 16.0f, "migrate old outdoor default preserving valid spacing");
+        terrain.terrainWidth = 800.0f;
+        terrain.terrainLength = 1200.0f;
+        const auto explicitSize = efx::layout::Settings::fromIni(terrain.toIni());
+        check(explicitSize.terrainWidth == 800.0f && explicitSize.terrainLength == 1200.0f,
+              "after migration explicit custom dimensions remain configurable");
     }
     check(!efx::layout::Settings::fromIni("renderer=gl3\n").externalGLSL,
           "external GLSL defaults to off in older settings");
@@ -3448,10 +3459,68 @@ void testTerrain() {
         check(!applyTerrainLighting(probe,base,west,.2f,false,90),
               "Identical shading does not trigger upload");
     }
-    check(defaultMesh.vertices.size() == 15251u && defaultMesh.indices.size() == 90000u,
-          "default 800 x 1200 terrain at spacing 8");
-    check(settings.width == 800.0f && settings.length == 1200.0f &&
+    check(defaultMesh.vertices.size() == 25921u && defaultMesh.indices.size() == 153600u,
+          "default 1280 x 1280 terrain at spacing 8");
+    check(settings.width == 1280.0f && settings.length == 1280.0f &&
           settings.elevation == -20.0f, "terrain default footprint matches ground");
+    check(defaultMesh.vertices.front().pos[0] == -640.0f &&
+          defaultMesh.vertices.front().pos[1] == -640.0f &&
+          defaultMesh.vertices.back().pos[0] == 640.0f &&
+          defaultMesh.vertices.back().pos[1] == 640.0f, "centered square terrain endpoints");
+    {
+        // The apron is a separate 24-triangle render mesh, not a second
+        // tessellated terrain. It shares the real working edge without overlap.
+        for (const auto dims : {std::pair<float,float>{1280,1280}, {35,17}}) {
+            TerrainSettings spec;
+            spec.width = dims.first; spec.length = dims.second;
+            spec.elevation = -12.0f;
+            const uint32_t lit = rgba(23,91,120);
+            const auto apron = buildTerrainHorizon(spec, lit);
+            check(apron.vertices.size() == 16 && apron.indices.size() == 72,
+                  "constant cost background apron");
+            bool continuous = true;
+            float previousAlpha = 255;
+            for (size_t i=0; i<apron.vertices.size(); ++i) {
+                const auto& v = apron.vertices[i];
+                const float x = std::fabs(v.pos[0]), y = std::fabs(v.pos[1]);
+                continuous &= v.pos[2] == spec.elevation &&
+                    x >= spec.width/2 && y >= spec.length/2 &&
+                    (v.colour & 0xFFFFFFu) == (lit & 0xFFFFFFu) &&
+                    v.uv[0] == v.pos[0]/spec.width + 0.5f &&
+                    v.uv[1] == v.pos[1]/spec.length + 0.5f &&
+                    (v.colour >> 24) <= previousAlpha;
+                previousAlpha = float(v.colour >> 24);
+                if (i<4)
+                    continuous &= x==spec.width/2 && y==spec.length/2 &&
+                        (v.colour>>24)==255 && (v.uv[0]==0 || v.uv[0]==1) &&
+                        (v.uv[1]==0 || v.uv[1]==1);
+                if (i>=12) continuous &= (v.colour>>24)==0;
+            }
+            check(continuous, "apron matches working elevation/UV/colour and fades into sky");
+            double area = 0;
+            bool outside = true;
+            for (size_t i=0; i<apron.indices.size(); i+=3) {
+                const auto& a = apron.vertices[apron.indices[i]];
+                const auto& b = apron.vertices[apron.indices[i+1]];
+                const auto& c = apron.vertices[apron.indices[i+2]];
+                const double cross = double(b.pos[0]-a.pos[0])*(c.pos[1]-a.pos[1]) -
+                                     double(b.pos[1]-a.pos[1])*(c.pos[0]-a.pos[0]);
+                area += cross/2;
+                outside &= cross>0 && (
+                    std::min({a.pos[0], b.pos[0], c.pos[0]}) >= spec.width/2 ||
+                    std::max({a.pos[0], b.pos[0], c.pos[0]}) <= -spec.width/2 ||
+                    std::min({a.pos[1], b.pos[1], c.pos[1]}) >= spec.length/2 ||
+                    std::max({a.pos[1], b.pos[1], c.pos[1]}) <= -spec.length/2);
+            }
+            const double expected = (spec.width+8192.0)*(spec.length+8192.0) -
+                                    double(spec.width)*spec.length;
+            check(outside && std::fabs(area-expected)<1.0, "apron has no overlap or gaps");
+        }
+        TerrainSettings bad;
+        bad.width = 0;
+        check(buildTerrainHorizon(bad, rgba(255,255,255)).vertices.empty(),
+              "reject invalid horizon dimensions");
+    }
     settings.width = settings.length = 4096.0f;
     settings.spacing = 16.0f;
     settings.elevation = 0.0f;
@@ -3571,8 +3640,13 @@ void testScene() {
             check(std::fmod(boundary, grid) == 0.0f, "Room boundary on measurement grid");
             check(std::fmod(boundary, scale) == 0.0f, "Room boundary on nominal foot ruler");
         }
-        check(aligned.groundHalfX == 400.0f && aligned.groundHalfY == 600.0f,
-              "Preserve outdoor dimensions");
+        check(aligned.groundHalfX == 640.0f && aligned.groundHalfY == 640.0f,
+              "Centered 1280 x 1280 outdoor dimensions");
+        check(std::fmod(aligned.groundHalfX,grid)==0 &&
+              std::fmod(aligned.groundHalfY,grid)==0 &&
+              std::fmod(aligned.groundHalfX,scale)==0 &&
+              std::fmod(aligned.groundHalfY,scale)==0,
+              "Outdoor edges on major grid and foot rulers");
         for (float span : {2*aligned.halfX, 2*aligned.halfY, aligned.height(),
                            2*aligned.groundHalfX, 2*aligned.groundHalfY})
             check(std::fmod(span, tile) == 0.0f, "Environment spans whole 80-unit panels");
@@ -3595,9 +3669,13 @@ void testScene() {
         Mesh floor = buildRoomLit(aligned, scale, rgba(255,255,255), RoomStyle::OpenSky,
                                   {0,0,1}, 0.5f, false);
         mapRoomTextureUV(floor, aligned, WallTexture::Tile);
-        check(floor.vertices.size()==4 && floor.vertices[2].uv[0]-floor.vertices[0].uv[0]==10.0f &&
-              floor.vertices[0].uv[1]-floor.vertices[2].uv[1]==15.0f,
-              "Floor Only covers 10 by 15 repeats without shifting the centered grid");
+        check(floor.vertices.size()==4 && floor.vertices[2].uv[0]-floor.vertices[0].uv[0]==16.0f &&
+              floor.vertices[0].uv[1]-floor.vertices[2].uv[1]==16.0f,
+              "Floor Only covers 16 by 16 repeats without shifting the centered grid");
+        bool wholeFloor = true;
+        for (const auto& v:floor.vertices)
+            wholeFloor &= std::fabs(v.uv[0])==8.0f && std::fabs(v.uv[1])==8.0f;
+        check(wholeFloor, "No partial tiles on any Floor Only edge");
         Mesh brick = original;
         mapRoomTextureUV(brick, aligned, WallTexture::Brick);
         bool unchanged = true;
@@ -3865,14 +3943,13 @@ void testScene() {
         check(buildRoomLit(size, worldScale, 0, RoomStyle::None, sun, 0.35f, true)
                   .vertices.empty(), "keine Raumart: nichts");
 
-        // Ohne Raum zeichnet das Original eine grosse Ebene: x -400..400,
-        // y -560..560 auf Bodenhoehe (gemessen).
+        // Revised Floor Only: equal extents on both axes.
         float openMaxX = 0.0f, openMaxY = 0.0f;
         for (const auto& v : open.vertices) {
             openMaxX = std::max(openMaxX, v.pos[0]);
             openMaxY = std::max(openMaxY, v.pos[1]);
         }
-        check(openMaxX == 400.0f && openMaxY == 600.0f, "die Ebene reicht bis 400 / 600");
+        check(openMaxX == 640.0f && openMaxY == 640.0f, "Floor Only square extends to 640 on both axes");
 
         // Sonnenlicht.
         check(sunLambert({0, 0, 1}, {0, 0, 1}, 0.0f) > 0.99f,
@@ -3910,20 +3987,35 @@ void testScene() {
         for (uint16_t index : sky.indices) {
             check(index < sky.vertices.size(), "kein Index zeigt ins Leere");
         }
-        bool onSphere = true, aboveGround = true;
+        bool onSphere = true;
+        float minZ = 4000, maxZ = -4000;
         for (const auto& v : sky.vertices) {
             const float distance =
                 efx::camera::length({v.pos[0], v.pos[1], v.pos[2]});
             if (std::fabs(distance - 4000.0f) > 1.0f) onSphere = false;
-            if (v.pos[2] < -1.0f) aboveGround = false;
+            minZ = std::min(minZ, v.pos[2]); maxZ = std::max(maxZ, v.pos[2]);
         }
         check(onSphere, "alle Punkte liegen auf der Kugel");
-        check(aboveGround, "und keiner unter dem Boden");
+        check(minZ<=-3999.0f && maxZ>=3999.0f && sky.vertices.size()==1536,
+              "Complete lower and upper sky hemispheres hide clear colour");
+        bool inward = true;
+        for (size_t i=0; i<sky.indices.size(); i+=3) {
+            const auto pos = [&](size_t j) {
+                const auto& v=sky.vertices[sky.indices[i+j]];
+                return efx::camera::Vec3{v.pos[0],v.pos[1],v.pos[2]};
+            };
+            const auto a = pos(0), b = pos(1), c = pos(2);
+            // Ignore pole-degenerate triangles (rounding near +/-90 degrees).
+            const auto n = efx::camera::cross(b-a,c-a);
+            if (efx::camera::length(n) > 10.0f)
+                inward &= efx::camera::dot(n,a)<0.0f;
+        }
+        check(inward, "Sky faces inward in both hemispheres");
 
         uint32_t horizonSample = 0, zenithSample = 0;
         float lowest = 1e9f, highest = -1e9f;
         for (const auto& v : sky.vertices) {
-            if (v.pos[2] < lowest) { lowest = v.pos[2]; horizonSample = v.colour; }
+            if (std::fabs(v.pos[2]) < lowest) { lowest = std::fabs(v.pos[2]); horizonSample = v.colour; }
             if (v.pos[2] > highest) { highest = v.pos[2]; zenithSample = v.colour; }
         }
         const int horizonBlue = static_cast<int>((horizonSample >> 16) & 0xFF);

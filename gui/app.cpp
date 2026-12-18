@@ -1382,14 +1382,37 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             terrainLightingDirty_ = false;
             terrainLightAlpha_ = static_cast<uint8_t>(alpha);
         }
+        const auto texture = !settings_.terrainMaterial.empty() && !settings_.terrainWireframe
+            ? textureFor(renderer, settings_.terrainMaterial, elapsed * 0.001f)
+            : render::kNoTexture;
+        if (!settings_.terrainWireframe) {
+            // Draw the small background-only apron after the full sky and
+            // before the editable surface. It shares the flat terrain's lit
+            // colour and UV mapping, but cannot occlude particles or change
+            // the working mesh's collision, grid or tessellation.
+            scene::TerrainSettings footprint;
+            footprint.width = settings_.terrainWidth;
+            footprint.length = settings_.terrainLength;
+            footprint.elevation = settings_.terrainElevation;
+            const auto horizon = scene::buildTerrainHorizon(
+                footprint, terrainMesh_.vertices.front().colour);
+            renderer->setFill(render::Fill::Solid);
+            renderer->setDepthTest(false);
+            renderer->setDepthWrite(false);
+            renderer->setBlend(render::Blend::AlphaBlend);
+            renderer->drawTriangles(
+                reinterpret_cast<const render::Vertex*>(horizon.vertices.data()),
+                static_cast<int>(horizon.vertices.size()), horizon.indices.data(),
+                static_cast<int>(horizon.indices.size()), texture);
+            renderer->setDepthTest(true);
+            renderer->setDepthWrite(true);
+            renderer->setBlend(render::Blend::Opaque);
+        }
         renderer->setFill(settings_.terrainWireframe ? render::Fill::Wireframe : render::Fill::Solid);
         if (settings_.terrainWireframe) {
             renderer->setBlend(render::Blend::AlphaBlend);
             renderer->setDepthWrite(false);
         }
-        const auto texture = !settings_.terrainMaterial.empty() && !settings_.terrainWireframe
-            ? textureFor(renderer, settings_.terrainMaterial, elapsed * 0.001f)
-            : render::kNoTexture;
         if (gridOverRoom) renderer->setDepthOffset(render::DepthOffset::AwayFromViewer);
         renderer->drawTerrain(terrainMesh_, terrainRevision_, texture);
         renderer->setDepthOffset(render::DepthOffset::None);

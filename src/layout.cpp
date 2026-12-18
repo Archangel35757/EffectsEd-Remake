@@ -181,6 +181,7 @@ std::string Settings::toIni() const {
         out << "localWind=" << std::quoted(item.name) << ' ' << item.enabled << ' '; writeZone(out,item.zone); out << '\n';
     }
     out << "roomStyle=" << roomStyle << "\n";
+    out << "squareOutdoorDefaults=1\n";
     out << "terrainWidth=" << terrainWidth << "\n";
     out << "terrainLength=" << terrainLength << "\n";
     out << "terrainElevation=" << terrainElevation << "\n";
@@ -208,6 +209,7 @@ Settings Settings::fromIni(const std::string& text) {
     bool sawPlaybackMode = false;
     bool independentRoomGrid = false;
     bool sawRoomStyle = false, sawDrawRoom = false;
+    bool squareOutdoorDefaults = false;
     std::istringstream in(text);
     std::string line;
     while (std::getline(in, line)) {
@@ -322,6 +324,7 @@ Settings Settings::fromIni(const std::string& text) {
                 s.localWind.size()<wind::Field::Capacity) s.localWind.push_back(item);
         }
         else if (key == "roomStyle") { s.roomStyle = toInt(); sawRoomStyle = true; }
+        else if (key == "squareOutdoorDefaults") squareOutdoorDefaults = toBool();
         else if (key == "terrainWidth") s.terrainWidth = toFloat();
         else if (key == "terrainLength") s.terrainLength = toFloat();
         else if (key == "terrainElevation") s.terrainElevation = toFloat();
@@ -399,13 +402,18 @@ Settings Settings::fromIni(const std::string& text) {
     if (!independentRoomGrid) s.drawGrid = s.drawGrid || s.gridOverRoom;
     s.setRoomStyle(s.roomStyle);
     s.gridOverRoom = false;
+    // Migrate the old shipped rectangle once. Subsequent explicit custom
+    // dimensions, including the old rectangle if chosen again, are retained.
+    if (!squareOutdoorDefaults && s.terrainWidth == 800.0f && s.terrainLength == 1200.0f) {
+        s.terrainWidth = s.terrainLength = scene::kOutdoorSize;
+    }
     if (!(s.terrainWidth > 0.0f && s.terrainWidth <= 65536.0f &&
           s.terrainLength > 0.0f && s.terrainLength <= 65536.0f &&
           s.terrainSpacing >= 0.01f && s.terrainSpacing <= 65536.0f) ||
         (std::ceil(static_cast<double>(s.terrainWidth) / s.terrainSpacing) + 1.0) *
         (std::ceil(static_cast<double>(s.terrainLength) / s.terrainSpacing) + 1.0) > 1048576.0) {
-        s.terrainWidth = 800.0f;
-        s.terrainLength = 1200.0f;
+        s.terrainWidth = scene::kOutdoorSize;
+        s.terrainLength = scene::kOutdoorSize;
         s.terrainSpacing = 8.0f;
     }
     if (std::fabs(s.terrainElevation) > 65536.0f) s.terrainElevation = 0.0f;

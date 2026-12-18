@@ -110,6 +110,46 @@ TerrainMesh buildTerrain(const TerrainSettings& settings) {
     return mesh;
 }
 
+Mesh buildTerrainHorizon(const TerrainSettings& settings, uint32_t litColour) {
+    Mesh mesh;
+    if (!std::isfinite(settings.width) || !std::isfinite(settings.length) ||
+        !std::isfinite(settings.elevation) || settings.width <= 0.0f ||
+        settings.length <= 0.0f) return mesh;
+
+    // Three concentric rectangular bands, with an exact hole for the working
+    // mesh. No extra tessellation. Fade to zero opacity so the actual sky
+    // (including sun/horizon variation) shows through, not a clear-colour gap.
+    constexpr float offsets[] = {0.0f, 512.0f, 1800.0f, 4096.0f};
+    constexpr uint32_t opacities[] = {255u, 235u, 128u, 0u};
+    const float hx = settings.width * 0.5f;
+    const float hy = settings.length * 0.5f;
+    for (uint16_t ring = 0; ring < 4; ++ring) {
+        const float x = hx + offsets[ring];
+        const float y = hy + offsets[ring];
+        const camera::Vec3 corners[] = {
+            {-x,-y,settings.elevation}, {x,-y,settings.elevation},
+            {x,y,settings.elevation}, {-x,y,settings.elevation}
+        };
+        for (const auto& p : corners) {
+            Vertex v{};
+            v.pos[0] = p.x; v.pos[1] = p.y; v.pos[2] = p.z;
+            v.uv[0] = p.x / settings.width + 0.5f;
+            v.uv[1] = p.y / settings.length + 0.5f;
+            v.colour = (litColour & 0x00FFFFFFu) | (opacities[ring] << 24);
+            mesh.vertices.push_back(v);
+        }
+        if (ring == 0) continue;
+        for (uint16_t side = 0; side < 4; ++side) {
+            const auto a = static_cast<uint16_t>((ring-1)*4 + side);
+            const auto b = static_cast<uint16_t>((ring-1)*4 + (side+1)%4);
+            const auto c = static_cast<uint16_t>(b+4);
+            const auto d = static_cast<uint16_t>(a+4);
+            mesh.indices.insert(mesh.indices.end(), {a,d,c,a,c,b});
+        }
+    }
+    return mesh;
+}
+
 Mesh buildRoom(const RoomSize& size, float worldScale, uint32_t wallColour) {
     (void)worldScale;  // der Raum haengt nicht vom Massstab ab
     return buildRoomLit(size, worldScale, wallColour, RoomStyle::Enclosed, camera::Vec3{},
@@ -714,9 +754,9 @@ Mesh buildSky(float radiusUnits, const camera::Vec3& sunDirection,
     Mesh mesh;
     if (radiusUnits <= 0.0f) return mesh;
 
-    // Eine Kuppel aus Laengen- und Breitenkreisen. Von innen betrachtet,
-    // deshalb zeigen die Flaechen nach innen wie beim Raum.
-    constexpr int kRings = 8;     // vom Horizont zum Zenit
+    // Full sphere: below the horizon the camera must still see sky/haze
+    // rather than the user's viewport clear colour. Preserve upper dome.
+    constexpr int kRings = 8;     // per hemisphere
     constexpr int kSegments = 24; // rundherum
     const camera::Vec3 toSun = camera::normalise(sunDirection);
 
@@ -735,7 +775,10 @@ Mesh buildSky(float radiusUnits, const camera::Vec3& sunDirection,
         if (camera::length(toSun) > 1e-6f) {
             const float towards = camera::dot(direction, toSun);
             if (towards > 0.0f) {
-                const float halo = std::pow(towards, 24.0f);
+                // Continue the horizon glow below the equator, then gently
+                // fade it into the lower atmospheric colour.
+                const float below = std::clamp(1.0f + direction.z * 5.0f, 0.0f, 1.0f);
+                const float halo = std::pow(towards, 24.0f) * below;
                 auto sunChannel = [&](int shift) {
                     return static_cast<float>((sunColour >> shift) & 0xFF);
                 };
@@ -752,13 +795,12 @@ Mesh buildSky(float radiusUnits, const camera::Vec3& sunDirection,
     };
 
     constexpr float kPi = 3.14159265358979323846f;
-    for (int ring = 0; ring < kRings; ++ring) {
+    for (int ring = -kRings; ring < kRings; ++ring) {
         const float lower = static_cast<float>(ring) / kRings;
         const float upper = static_cast<float>(ring + 1) / kRings;
-        // Quadratisch verteilt: am Horizont dichter, weil dort der Verlauf
-        // am staerksten ist und Kanten am ehesten auffallen.
-        const float lowerAngle = lower * lower * kPi * 0.5f;
-        const float upperAngle = upper * upper * kPi * 0.5f;
+        // Quadratic spacing toward the equator, on both hemispheres.
+        const float lowerAngle = lower * std::fabs(lower) * kPi * 0.5f;
+        const float upperAngle = upper * std::fabs(upper) * kPi * 0.5f;
 
         for (int seg = 0; seg < kSegments; ++seg) {
             const float a0 = static_cast<float>(seg) / kSegments * 2.0f * kPi;

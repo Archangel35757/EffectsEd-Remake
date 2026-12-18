@@ -28,6 +28,7 @@
 
 #include <string>
 #include "efx/wind.h"
+#include "efx/scene.h"
 
 #include "efx/i18n.h"
 
@@ -231,8 +232,8 @@ struct Settings {
     }
     int drawRoomToggleTarget() const { return roomStyle == 0 ? 1 : 0; }
     int terrainToggleTarget() const { return roomStyle == 3 ? 1 : 3; }
-    float terrainWidth = 800.0f;
-    float terrainLength = 1200.0f;
+    float terrainWidth = scene::kOutdoorSize;
+    float terrainLength = scene::kOutdoorSize;
     float terrainElevation = -20.0f;
     float terrainSpacing = 8.0f;
     bool terrainWireframe = false;

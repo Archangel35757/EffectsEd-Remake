@@ -42,9 +42,12 @@ struct TerrainMesh {
     std::vector<uint32_t> indices;
 };
 
+// Shared default for Floor Only and tessellated Terrain/Ocean. The full
+// square and both half-extents are multiples of 80, 20 and 16 units.
+constexpr float kOutdoorSize = 1280.0f;
 struct TerrainSettings {
-    float width = 800.0f;
-    float length = 1200.0f;
+    float width = kOutdoorSize;
+    float length = kOutdoorSize;
     float elevation = -20.0f;
     float spacing = 8.0f;
     uint32_t colour = 0xFFFFFFFFu;
@@ -54,6 +57,10 @@ struct TerrainSettings {
 // excessive subdivisions return an empty mesh, never a truncated mesh.
 constexpr uint32_t kMaxTerrainVertices = 1048576u;
 TerrainMesh buildTerrain(const TerrainSettings& settings);
+// Render-only rectangular apron outside the working surface. Matching UVs,
+// elevation and lit colour at the inner boundary; alpha fades into the sky.
+// Not added to terrain geometry, collision, tessellation, grid or bounds.
+Mesh buildTerrainHorizon(const TerrainSettings& settings, uint32_t litColour);
 
 struct LineSet {
     std::vector<Vertex> vertices;  // paarweise: Anfang, Ende
@@ -80,8 +87,8 @@ struct RoomSize {
     float floorZ = -20.0f;
     float ceilingZ = 140.0f;
     // Ohne Raum (Draw Room aus): eine grosse Bodenflaeche auf Bodenhoehe.
-    float groundHalfX = 400.0f;
-    float groundHalfY = 600.0f;
+    float groundHalfX = kOutdoorSize * 0.5f;
+    float groundHalfY = kOutdoorSize * 0.5f;
     // Gitter im Drahtgittermodus: 20 Einheiten je Feld auf jeder Flaeche
     // (das Handbuch sagt "one foot", gemessen sind es 20 Einheiten).
     static RoomSize forWorldScale(float scale) {
@@ -152,7 +159,7 @@ enum class RoomStyle {
     TerrainSky, // native tessellated surface, separate from room mesh
 };
 
-// Der Himmel: eine große Kuppel mit eingebackenem Verlauf.
+// Full sky sphere with a continuous horizon and baked colour gradient.
 //
 // Ohne Textur, absichtlich. Ein Himmel aus dem Spielordner wäre schöner, aber
 // er hinge am Spielpfad — und die Vorschau soll auch ohne gesetzten Pfad

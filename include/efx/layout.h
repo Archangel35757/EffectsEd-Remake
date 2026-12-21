@@ -29,6 +29,7 @@
 #include <string>
 #include "efx/wind.h"
 #include "efx/scene.h"
+#include "efx/environment.h"
 
 #include "efx/i18n.h"
 
@@ -69,7 +70,7 @@ struct Settings {
     WindowPlacement window;
     std::string themeId = "dark";
     std::string languageCode;   // leer = aus den Systemeinstellungen ableiten
-    std::string rendererCode = "d3d11";
+    std::string rendererCode = "gl3";
     bool externalGLSL = false;  // Developer-only OpenGL shader override.
 
     // Anzeigeschalter, gleiche Bedeutung wie im Ansichtsmenue des Originals.
@@ -232,6 +233,7 @@ struct Settings {
     }
     int drawRoomToggleTarget() const { return roomStyle == 0 ? 1 : 0; }
     int terrainToggleTarget() const { return roomStyle == 3 ? 1 : 3; }
+    environment::Surface surface; // editor-only, not written to .efx
     float terrainWidth = scene::kOutdoorSize;
     float terrainLength = scene::kOutdoorSize;
     float terrainElevation = -20.0f;

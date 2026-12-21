@@ -10,6 +10,8 @@
 
 #include "efx/diag.h"
 #include "efx/paths.h"
+#include "efx/scene_project.h"
+#include <cctype>
 #include "efx/i18n.h"
 #include "efx/jobs.h"
 #include "imgui_internal.h"
@@ -260,7 +262,7 @@ void App::rebuildGeometry() {
         terrain.colour = settings_.terrainColourOverride
             ? packColour({settings_.terrainColour[0], settings_.terrainColour[1],
                           settings_.terrainColour[2], 1.0f})
-            : (settings_.terrainMaterial.empty() ? scene::rgba(150, 150, 150) : 0xFFFFFFFFu);
+            : (settings_.terrainMaterial.empty() ? environment::baseColour(settings_.surface.material) : 0xFFFFFFFFu);
         terrainMesh_ = scene::buildTerrain(terrain);
         ++terrainRevision_;
     }
@@ -279,8 +281,8 @@ void App::rebuildGeometry() {
         skyMesh_ = scene::buildSky(radius, sun, packColour(p.skyHorizon),
                                    packColour(p.skyZenith), packColour(p.sunGlow));
         sunMesh_ = settings_.drawSunDisc && settings_.sunEnabled
-                       ? scene::buildSunDisc(sun, radius, radius * 0.03f,
-                                             scene::rgba(255, 247, 218))
+                       ? scene::buildSunDisc(sun, radius, radius * 0.038f,
+                                             scene::rgba(255, 255, 247))
                        : scene::Mesh{};
     } else {
         skyMesh_ = scene::Mesh{};
@@ -439,7 +441,37 @@ void App::clearRendererChange() { rendererChangePending_ = false; }
 // Dateien
 
 
+bool App::openScene(const std::string& path) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(paths::fromUtf8(path),ec);
+    bool ok = false;
+    const auto text = !ec && size <= 1024*1024 ? readWholeFile(path,ok) : std::string{};
+    project::Scene scene;
+    if (!ok || !project::readScene(text,scene)) {
+        showNotice(std::string(tr(Str::SceneInvalid)) + "\n" + path);
+        return false;
+    }
+    auto reference = paths::fromUtf8(scene.effectPath);
+    if (reference.is_relative()) reference = paths::fromUtf8(path).parent_path()/reference;
+    const std::string effect = paths::toUtf8(reference.lexically_normal());
+    // Preflight before touching the current editor/document state.
+    const auto effectText = readWholeFile(effect,ok);
+    if (!ok || read(effectText).hasErrors()) {
+        showNotice(std::string(tr(Str::SceneInvalid)) + "\n" + effect);
+        return false;
+    }
+    if (!openFile(effect)) return false;
+    project::applyScene(scene,settings_);
+    terrainMesh_ = {};
+    geometryDirty_ = gridDirty_ = terrainLightingDirty_ = windFieldDirty_ = previewDirty_ = true;
+    fitTerrainPending_ = false;
+    return true;
+}
+
 bool App::openFile(const std::string& path) {
+    std::string extension = paths::toUtf8(paths::fromUtf8(path).extension());
+    std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return char(std::tolower(c));});
+    if (extension == ".efxscn") return openScene(path);
     diag::Step step("Open file");
     diag::info(path);
 
@@ -506,6 +538,9 @@ bool App::openFile(const std::string& path) {
 }
 
 bool App::saveFile(const std::string& path) {
+    std::string extension = paths::toUtf8(paths::fromUtf8(path).extension());
+    std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return char(std::tolower(c));});
+    if (extension == ".efxscn") { showNotice(tr(Str::MsgSaveFailed)); return false; }
     diag::Step step("Save file");
 
     WriteOptions options;
@@ -1367,7 +1402,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         const uint32_t baseColour = settings_.terrainColourOverride
             ? packColour({settings_.terrainColour[0], settings_.terrainColour[1],
                           settings_.terrainColour[2], 1.0f})
-            : (settings_.terrainMaterial.empty() ? scene::rgba(150, 150, 150) : 0xFFFFFFFFu);
+            : (settings_.terrainMaterial.empty() ? environment::baseColour(settings_.surface.material) : 0xFFFFFFFFu);
         const camera::Vec3 sunDir{settings_.sunDirection[0], settings_.sunDirection[1],
                                   settings_.sunDirection[2]};
         const float ppu = innerH * std::fabs(proj[5]) /

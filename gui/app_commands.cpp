@@ -17,6 +17,10 @@
 #include <cstdio>
 
 #include "efx/diag.h"
+#include "efx/scene_project.h"
+#include "efx/paths.h"
+#include <filesystem>
+#include <algorithm>
 #include "efx/i18n.h"
 #include "imgui.h"
 
@@ -119,6 +123,41 @@ void App::cmdOpen() {
     if (!fileDialog_) return;
     const std::string path = fileDialog_(false, kEfxFilter, nullptr);
     if (!path.empty()) openFile(path);
+}
+
+void App::cmdOpenScene() {
+    if (!fileDialog_) return;
+    const std::string path = fileDialog_(false,"EffectsED Scene (*.efxscn)\0*.efxscn\0",nullptr);
+    if (!path.empty()) openScene(path);
+}
+void App::cmdSaveScene() {
+    flushPendingFieldEdit();
+    if (!fileDialog_) return;
+    if (doc().dirty || doc().filePath.empty() || doc().unreadableOriginal) {
+        showNotice(tr(Str::SceneSaveEffectFirst));
+        return;
+    }
+    auto suggestion = paths::fromUtf8(doc().filePath);
+    suggestion.replace_extension(".efxscn");
+    const std::string name = paths::toUtf8(suggestion);
+    const std::string path = fileDialog_(true,"EffectsED Scene (*.efxscn)\0*.efxscn\0",name.c_str());
+    if (path.empty()) return;
+    auto destination = paths::fromUtf8(path);
+    std::string ext = paths::toUtf8(destination.extension());
+    std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return char(std::tolower(c));});
+    if (ext != ".efxscn") { showNotice(tr(Str::MsgSaveFailed)); return; }
+    std::error_code ec;
+    const auto effect = std::filesystem::absolute(paths::fromUtf8(doc().filePath),ec);
+    if (ec || !std::filesystem::is_regular_file(effect,ec)) {
+        showNotice(tr(Str::SceneSaveEffectFirst)); return;
+    }
+    const auto absolute = std::filesystem::absolute(destination,ec);
+    if (ec) { showNotice(tr(Str::MsgSaveFailed)); return; }
+    const auto relative = effect.lexically_relative(absolute.parent_path());
+    project::Scene scene{paths::toUtf8(relative.empty() ? effect : relative),settings_};
+    const auto content = project::writeScene(scene);
+    if (content.empty() || !paths::writeFileReplacing(path,content))
+        showNotice(std::string(tr(Str::MsgSaveFailed))+"\n"+path);
 }
 
 bool App::cmdSave() {

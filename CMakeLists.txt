@@ -55,6 +55,7 @@ add_library(efxcore STATIC
     src/gamepath.cpp
     src/camera.cpp
     src/scene.cpp
+    src/scene_project.cpp
     src/wind.cpp
     src/playback.cpp
     src/fields.cpp
@@ -103,6 +104,9 @@ add_test(NAME efx_imgui_compat COMMAND efx_imgui_compat)
 add_executable(efx_wind_fields tests/wind_fields.cpp)
 target_link_libraries(efx_wind_fields PRIVATE efxcore)
 add_test(NAME efx_wind_fields COMMAND efx_wind_fields)
+add_executable(efx_environment_phase1 tests/environment_phase1.cpp)
+target_link_libraries(efx_environment_phase1 PRIVATE efxcore)
+add_test(NAME efx_environment_phase1 COMMAND efx_environment_phase1)
 
 # ---------------------------------------------------------------------------
 # Oberflaeche — nur unter Windows

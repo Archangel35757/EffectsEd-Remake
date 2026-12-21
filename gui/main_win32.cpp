@@ -805,7 +805,7 @@ static bool runSession(efx::gui::App& app, efx::render::Backend preferred,
         ofn.lpstrFilter = wideFilter.c_str();
         ofn.lpstrFile = buffer;
         ofn.nMaxFile = 1023;
-        ofn.lpstrDefExt = L"efx";
+        ofn.lpstrDefExt = wideFilter.find(L"*.efxscn") != std::wstring::npos ? L"efxscn" : L"efx";
         ofn.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
         if (save) {
             ofn.Flags |= OFN_OVERWRITEPROMPT;
@@ -1364,7 +1364,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR commandLine, int) {
     // im Hintergrund nachsehen, ob es eine neuere Fassung gibt.
     efx::gui::updater::atStartup(app.settings().checkUpdates);
 
-    efx::render::Backend preferred = efx::render::Backend::Direct3D11;
+    efx::render::Backend preferred = efx::render::Backend::OpenGL3;
     efx::render::backendFromCode(app.settings().rendererCode, preferred);
     // Der Selbsttest laeuft wahlweise unter OpenGL (EFXED_RENDERER=gl3): viele
     // fruehere Fehler gab es nur unter einer der beiden Schnittstellen.

@@ -998,7 +998,7 @@ public:
         s.push_back(pruefSchritt("Enclosed", [] {
             return app->settings_.roomStyle==0 && app->settings_.drawRoom;
         }));
-        menue(s, Str::MenuView, Str::ViewDrawTerrainSky);
+        menue(s, Str::MenuView, Str::ViewDrawTerrainSky, Str::EnvTerrain);
         s.push_back(pruefSchritt("Terrain clears Draw Room", [] {
             return app->settings_.roomStyle==3 && !app->settings_.drawRoom;
         }));

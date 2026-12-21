@@ -182,6 +182,10 @@ std::string Settings::toIni() const {
     }
     out << "roomStyle=" << roomStyle << "\n";
     out << "squareOutdoorDefaults=1\n";
+    out << "surfaceMaterial=" << int(surface.material) << "\n";
+    out << "surfaceShape=" << int(surface.shape) << "\n";
+    out << "surfaceMotion=" << int(surface.motion) << "\n";
+    out << "seaState=" << surface.seaState << "\n";
     out << "terrainWidth=" << terrainWidth << "\n";
     out << "terrainLength=" << terrainLength << "\n";
     out << "terrainElevation=" << terrainElevation << "\n";
@@ -325,6 +329,10 @@ Settings Settings::fromIni(const std::string& text) {
         }
         else if (key == "roomStyle") { s.roomStyle = toInt(); sawRoomStyle = true; }
         else if (key == "squareOutdoorDefaults") squareOutdoorDefaults = toBool();
+        else if (key == "surfaceMaterial") s.surface.material = static_cast<environment::Material>(toInt());
+        else if (key == "surfaceShape") s.surface.shape = static_cast<environment::Shape>(toInt());
+        else if (key == "surfaceMotion") s.surface.motion = static_cast<environment::Motion>(toInt());
+        else if (key == "seaState") s.surface.seaState = toInt();
         else if (key == "terrainWidth") s.terrainWidth = toFloat();
         else if (key == "terrainLength") s.terrainLength = toFloat();
         else if (key == "terrainElevation") s.terrainElevation = toFloat();
@@ -416,6 +424,7 @@ Settings Settings::fromIni(const std::string& text) {
         s.terrainLength = scene::kOutdoorSize;
         s.terrainSpacing = 8.0f;
     }
+    environment::normalize(s.surface);
     if (std::fabs(s.terrainElevation) > 65536.0f) s.terrainElevation = 0.0f;
     // Aeltere Einstellungsdateien kennen nur "repeat" — ihre Wahl gilt.
     if (!sawPlaybackMode) s.playbackMode = s.repeat ? 1 : 0;

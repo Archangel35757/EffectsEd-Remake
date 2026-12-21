@@ -86,6 +86,9 @@ void App::drawMenuBar() {
         if (ImGui::MenuItem(tr(Str::FileSaveAs))) cmdSaveAs();
         hint(Str::HintFileSaveAs);
         ImGui::Separator();
+        if (ImGui::MenuItem(tr(Str::SceneOpen))) cmdOpenScene();
+        if (ImGui::MenuItem(tr(Str::SceneSave))) cmdSaveScene();
+        ImGui::Separator();
         if (ImGui::MenuItem(tr(Str::FileReloadAssets), "F5")) rescanAssets();
         hint(Str::HintReloadAssets);
         ImGui::Separator();
@@ -196,7 +199,7 @@ void App::drawMenuBar() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu(tr(Str::ViewRenderer))) {
-            for (auto backend : {render::Backend::Direct3D11, render::Backend::OpenGL3}) {
+            for (auto backend : {render::Backend::OpenGL3, render::Backend::Direct3D11}) {
                 const bool selected = settings_.rendererCode == render::backendCode(backend);
                 if (ImGui::MenuItem(render::backendName(backend), nullptr, selected) &&
                     !selected) {
@@ -225,9 +228,32 @@ void App::drawMenuBar() {
         if (ImGui::MenuItem(tr(Str::ViewDrawRoom), nullptr, settings_.roomStyle == 0))
             selectPreviewEnvironment(settings_.drawRoomToggleTarget());
         hint(Str::HintDrawRoom);
-        if (ImGui::MenuItem(tr(Str::ViewDrawTerrainSky), nullptr, settings_.roomStyle == 3,
-                            renderer_ && renderer_->supportsTerrain()))
-            selectPreviewEnvironment(settings_.terrainToggleTarget());
+        if (ImGui::BeginMenu(tr(Str::ViewDrawTerrainSky), renderer_ && renderer_->supportsTerrain())) {
+            const bool liquid = environment::liquid(settings_.surface.material);
+            if (ImGui::MenuItem(tr(Str::EnvTerrain), nullptr, settings_.roomStyle == 3 && !liquid)) {
+                if (settings_.roomStyle == 3 && !liquid) selectPreviewEnvironment(1);
+                else {
+                    if (liquid) settings_.surface = {};
+                    selectPreviewEnvironment(3);
+                    terrainLightingDirty_ = true;
+                    geometryDirty_ = true;
+                }
+            }
+            if (ImGui::MenuItem(tr(Str::EnvLiquidSky), nullptr, settings_.roomStyle == 3 && liquid)) {
+                if (settings_.roomStyle == 3 && liquid) selectPreviewEnvironment(1);
+                else {
+                    if (!liquid) {
+                        settings_.surface.material = environment::Material::Water;
+                        settings_.surface.shape = environment::Shape::Ocean;
+                        settings_.surface.motion = environment::Motion::OpenOcean;
+                    }
+                    selectPreviewEnvironment(3);
+                    terrainLightingDirty_ = true;
+                    geometryDirty_ = true;
+                }
+            }
+            ImGui::EndMenu();
+        }
         ImGui::MenuItem(tr(Str::ViewDrawGrid), nullptr, &settings_.drawGrid);
         hint(Str::HintDrawGrid);
         ImGui::MenuItem(tr(Str::ViewDrawRulers), nullptr, &settings_.drawRulers);

@@ -1269,6 +1269,7 @@ void App::drawSunDialog() {
 void App::drawTerrainDialog() {
     if (showTerrainDialog_) {
         showTerrainDialog_ = false;
+        surfaceDraft_ = settings_.surface;
         terrainDraft_.width = settings_.terrainWidth;
         terrainDraft_.length = settings_.terrainLength;
         terrainDraft_.elevation = settings_.terrainElevation;
@@ -1281,49 +1282,133 @@ void App::drawTerrainDialog() {
         terrainInvalid_ = false;
         ImGui::OpenPopup("###terrain");
     }
+    ImGui::SetNextWindowSizeConstraints(ImVec2(550.0f, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
     if (!ImGui::BeginPopupModal(
             (std::string(tr(Str::TerrainProperties)) + "###terrain").c_str(), nullptr,
             ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::InputFloat(tr(Str::TerrainWidth), &terrainDraft_.width);
-    ImGui::InputFloat(tr(Str::TerrainLength), &terrainDraft_.length);
-    ImGui::InputFloat(tr(Str::TerrainElevation), &terrainDraft_.elevation);
-    ImGui::InputFloat(tr(Str::TerrainSpacing), &terrainDraft_.spacing);
-    ImGui::InputText(tr(Str::TerrainMaterial), terrainDraftMaterial_, sizeof(terrainDraftMaterial_));
-    if (ImGui::Button(tr(Str::TerrainBrowse))) {
-        terrainPickerResult_.clear();
-        terrainPickerEntries_ = assets_.shaders;
-        terrainPickerEntries_.insert(terrainPickerEntries_.end(), assets_.textures.begin(), assets_.textures.end());
-        std::sort(terrainPickerEntries_.begin(), terrainPickerEntries_.end());
-        terrainPickerEntries_.erase(std::unique(terrainPickerEntries_.begin(), terrainPickerEntries_.end()),
-                                    terrainPickerEntries_.end());
-        pickerFilter_[0] = '\0';
-        pickerTarget_ = &terrainPickerResult_;
-        pickerKind_ = PickerKind::Shaders;
-        showPicker_ = true;
+    using namespace environment;
+    bool isLiquid = liquid(surfaceDraft_.material);
+    int type = isLiquid ? 1 : 0;
+    const char* classes[] = {tr(Str::EnvSolid), tr(Str::EnvLiquid)};
+    if (ImGui::Combo(tr(Str::EnvClass), &type, classes, 2)) {
+        surfaceDraft_.material = type ? Material::Water : Material::Custom;
+        surfaceDraft_.shape = type ? Shape::Ocean : Shape::Terrain;
+        surfaceDraft_.motion = defaultMotion(surfaceDraft_.shape);
+        isLiquid = type != 0;
     }
-    ImGui::SameLine();
-    if (ImGui::Button(tr(Str::TerrainClearMaterial))) terrainDraftMaterial_[0] = '\0';
-    // Nested picker opens and draws at the parent modal's popup level.
-    if (pickerTarget_ == &terrainPickerResult_) {
-        drawPickerDialog();
-        if (!terrainPickerResult_.empty()) {
-            std::snprintf(terrainDraftMaterial_, sizeof(terrainDraftMaterial_), "%s",
-                          terrainPickerResult_.front().c_str());
-            terrainPickerResult_.clear();
+    const Str materialLabels[] = {Str::EnvCustom, Str::TextureDirt, Str::EnvGrass,
+        Str::TextureIce, Str::EnvRock, Str::TextureSand, Str::TextureSnow,
+        Str::EnvWater, Str::EnvLava, Str::EnvAcid, Str::EnvSludge, Str::EnvSewage};
+    if (ImGui::BeginCombo(tr(Str::EnvPreset), tr(materialLabels[int(surfaceDraft_.material)]))) {
+        for(int i = isLiquid ? int(Material::Water) : 0;
+            i <= (isLiquid ? int(Material::Sewage) : int(Material::Snow)); ++i) {
+            if (ImGui::Selectable(tr(materialLabels[i]), int(surfaceDraft_.material) == i)) {
+                surfaceDraft_.material = static_cast<Material>(i);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (isLiquid) {
+        const Str shapes[] = {Str::EnvOcean, Str::EnvLake, Str::EnvPool, Str::EnvRiver, Str::EnvStream, Str::EnvFall};
+        int shape = int(surfaceDraft_.shape)-1;
+        const char* labels[6];
+        for (int i=0;i<6;++i) labels[i]=tr(shapes[i]);
+        if (ImGui::Combo(tr(Str::EnvType), &shape, labels, 6)) {
+            surfaceDraft_.shape = static_cast<Shape>(shape+1);
+            surfaceDraft_.motion = defaultMotion(surfaceDraft_.shape);
         }
     }
-    bool automatic = !terrainDraftColourOverride_;
-    if (ImGui::Checkbox(tr(Str::TerrainAutoColour), &automatic))
-        terrainDraftColourOverride_ = !automatic;
-    if (automatic) {
-        const float v = terrainDraftMaterial_[0] ? 1.0f : 150.0f / 255.0f;
-        for (float& channel : terrainDraftColour_) channel = v;
+    if (ImGui::BeginTabBar("###surfaceTabs")) {
+        if (ImGui::BeginTabItem(tr(Str::EnvGeometry))) {
+            ImGui::InputFloat(tr(Str::TerrainWidth), &terrainDraft_.width);
+            ImGui::InputFloat(tr(Str::TerrainLength), &terrainDraft_.length);
+            ImGui::InputFloat(tr(Str::TerrainElevation), &terrainDraft_.elevation);
+            ImGui::InputFloat(tr(Str::TerrainSpacing), &terrainDraft_.spacing);
+            ImGui::Checkbox(tr(Str::TerrainWire), &terrainDraftWire_);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(tr(Str::EnvAppearance))) {
+            ImGui::InputText(tr(Str::TerrainMaterial), terrainDraftMaterial_, sizeof(terrainDraftMaterial_));
+            if (ImGui::Button(tr(Str::TerrainBrowse))) {
+                terrainPickerResult_.clear();
+                terrainPickerEntries_ = assets_.shaders;
+                terrainPickerEntries_.insert(terrainPickerEntries_.end(), assets_.textures.begin(), assets_.textures.end());
+                std::sort(terrainPickerEntries_.begin(), terrainPickerEntries_.end());
+                terrainPickerEntries_.erase(std::unique(terrainPickerEntries_.begin(), terrainPickerEntries_.end()),
+                                            terrainPickerEntries_.end());
+                pickerFilter_[0] = '\0';
+                pickerTarget_ = &terrainPickerResult_;
+                pickerKind_ = PickerKind::Shaders;
+                showPicker_ = true;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(tr(Str::TerrainClearMaterial))) terrainDraftMaterial_[0] = '\0';
+            // Nested picker opens and draws at the parent modal's popup level.
+            if (pickerTarget_ == &terrainPickerResult_) {
+                drawPickerDialog();
+                if (!terrainPickerResult_.empty()) {
+                    std::snprintf(terrainDraftMaterial_, sizeof(terrainDraftMaterial_), "%s",
+                                  terrainPickerResult_.front().c_str());
+                    terrainPickerResult_.clear();
+                }
+            }
+            bool automatic = !terrainDraftColourOverride_;
+            if (ImGui::Checkbox(tr(Str::TerrainAutoColour), &automatic))
+                terrainDraftColourOverride_ = !automatic;
+            if (automatic) {
+                const auto colour = terrainDraftMaterial_[0] ? 0xFFFFFFFFu : environment::baseColour(surfaceDraft_.material);
+                for (int k=0;k<3;++k) terrainDraftColour_[k] = float((colour >> (8*k)) & 255u)/255.0f;
+            }
+            ImGui::BeginDisabled(automatic);
+            ImGui::ColorEdit3(tr(Str::TerrainColour), terrainDraftColour_,
+                              ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_Uint8);
+            ImGui::EndDisabled();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(tr(Str::EnvDynamics))) {
+            const Str motions[] = {Str::EnvStill, Str::EnvRipples, Str::EnvOpenOcean, Str::EnvShore, Str::EnvFlow, Str::EnvFalling};
+            if (ImGui::BeginCombo(tr(Str::EnvMotion), tr(motions[int(surfaceDraft_.motion)]))) {
+                for (int i=0;i<6;++i) {
+                    const auto motion = static_cast<Motion>(i);
+                    if (motionAllowed(surfaceDraft_.shape, motion) &&
+                        ImGui::Selectable(tr(motions[i]), surfaceDraft_.motion == motion))
+                        surfaceDraft_.motion = motion;
+                }
+                ImGui::EndCombo();
+            }
+            if (seaStateApplies(surfaceDraft_)) {
+                const char* labels[] = {tr(Str::EnvSea0),tr(Str::EnvSea1),tr(Str::EnvSea2),tr(Str::EnvSea3),
+                    tr(Str::EnvSea4),tr(Str::EnvSea5),tr(Str::EnvSea6),tr(Str::EnvSea7),tr(Str::EnvSea8),tr(Str::EnvSea9)};
+                ImGui::Combo(tr(Str::EnvSeaState), &surfaceDraft_.seaState, labels, 10);
+                const auto& reference = seaState(surfaceDraft_.seaState);
+                ImGui::Text(tr(Str::EnvWaveHeight), reference.wavesM);
+                const float units = unitsPerKnot(settings_.worldScale);
+                ImGui::TextUnformatted(tr(Str::EnvWindRef));
+                if (reference.windMaxKnots < 0)
+                    ImGui::Text(">= %.0f kt (>= %.1f units/s)", reference.windMinKnots, reference.windMinKnots*units);
+                else
+                    ImGui::Text("%.1f - %.1f kt (%.1f - %.1f units/s)", reference.windMinKnots,
+                        reference.windMaxKnots, reference.windMinKnots*units, reference.windMaxKnots*units);
+                const auto velocity = windField_.velocity();
+                const float gameSpeed = std::hypot(velocity.x, velocity.y);
+                const float knots = gameSpeed/units;
+                ImGui::TextUnformatted(tr(Str::EnvWindCurrent));
+                const auto match = windAgreement(knots, reference);
+                const ImVec4 colour = match == Match::Green ? ImVec4(.25f,.85f,.35f,1) :
+                    match == Match::Amber ? ImVec4(1,.72f,.18f,1) : ImVec4(1,.35f,.35f,1);
+                ImGui::TextColored(colour, "%.1f kt (%.1f units/s) - %s", knots, gameSpeed,
+                    tr(match == Match::Green ? Str::EnvWindGreen : match == Match::Amber ? Str::EnvWindAmber : Str::EnvWindRed));
+                ImGui::PushTextWrapPos(ImGui::GetCursorPos().x+470.0f);
+                ImGui::TextDisabled("%s", tr(Str::EnvWindNote));
+                ImGui::PopTextWrapPos();
+            }
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
     }
-    ImGui::BeginDisabled(automatic);
-    ImGui::ColorEdit3(tr(Str::TerrainColour), terrainDraftColour_,
-                      ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_Uint8);
-    ImGui::EndDisabled();
-    ImGui::Checkbox(tr(Str::TerrainWire), &terrainDraftWire_);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPos().x+470.0f);
+    ImGui::TextDisabled("%s",tr(Str::EnvPhaseNote));
+    ImGui::PopTextWrapPos();
     if (!renderer_ || !renderer_->supportsTerrain())
         ImGui::TextUnformatted(tr(Str::TerrainGLOnly));
     if (terrainInvalid_) ImGui::TextUnformatted(tr(Str::TerrainInvalid));
@@ -1341,10 +1426,11 @@ void App::drawTerrainDialog() {
         terrainDraft_.colour = terrainDraftColourOverride_
             ? scene::rgba(channel(terrainDraftColour_[0]), channel(terrainDraftColour_[1]),
                           channel(terrainDraftColour_[2]))
-            : (terrainDraftMaterial_[0] ? 0xFFFFFFFFu : scene::rgba(150, 150, 150));
+            : (terrainDraftMaterial_[0] ? 0xFFFFFFFFu : environment::baseColour(surfaceDraft_.material));
         auto mesh = bounds ? scene::buildTerrain(terrainDraft_) : scene::TerrainMesh{};
         terrainInvalid_ = mesh.vertices.empty();
         if (!terrainInvalid_) {
+            settings_.surface = surfaceDraft_;
             settings_.terrainWidth = terrainDraft_.width;
             settings_.terrainLength = terrainDraft_.length;
             if (settings_.roomStyle == 3 && settings_.terrainElevation != terrainDraft_.elevation)

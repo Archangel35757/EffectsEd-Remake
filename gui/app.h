@@ -389,6 +389,9 @@ private:
     void showEditor();
     void cmdNew();
     void cmdOpen();
+    void cmdOpenScene();
+    void cmdSaveScene();
+    bool openScene(const std::string& path);
     void cmdOpenPk3();
     bool cmdSave();
     bool cmdSaveAs();
@@ -642,7 +645,7 @@ private:
     bool wantsQuit_ = false;
     bool restartForUpdate_ = false;
     bool rendererChangePending_ = false;
-    render::Backend rendererTarget_ = render::Backend::Direct3D11;
+    render::Backend rendererTarget_ = render::Backend::OpenGL3;
 
     bool showRendererDialog_ = false;
     bool showGamePathDialog_ = false;
@@ -700,7 +703,7 @@ private:
     SpriteImport sprite_;
     bool showDriverInfoDialog_ = false;
     std::vector<render::Probe> probes_;
-    render::Backend activeBackend_ = render::Backend::Direct3D11;
+    render::Backend activeBackend_ = render::Backend::OpenGL3;
     int pendingScreenshot_ = 0;
     std::string screenshotMessage_;
     float screenshotMessageUntil_ = 0.0f;
@@ -929,6 +932,7 @@ private:
     scene::Mesh roomMesh_;
     scene::TerrainMesh terrainMesh_;
     scene::TerrainSettings terrainDraft_;
+    environment::Surface surfaceDraft_;
     uint64_t terrainRevision_ = 0;
     bool terrainLightingDirty_ = true;
     uint8_t terrainLightAlpha_ = 255;

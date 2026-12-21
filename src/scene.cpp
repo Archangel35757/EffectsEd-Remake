@@ -866,7 +866,7 @@ Mesh buildSunDisc(const camera::Vec3& sunDirection, float radiusUnits,
     };
     emit(centre, colour);
     const float radii[] = {0.94f, 1.0f, 1.65f, 2.4f};
-    const unsigned alpha[] = {255, 240, 35, 0};
+    const unsigned alpha[] = {255, 255, 45, 0};
     for (int ring = 0; ring < 4; ++ring) {
         const uint32_t c = (colour & 0x00FFFFFFu) |
             (((colour >> 24) * alpha[ring] / 255u) << 24);

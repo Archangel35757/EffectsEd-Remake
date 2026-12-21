@@ -176,7 +176,7 @@ const Entry kTable[] = {
     {"Floor Only", "Nur Boden", "仅地面", "床のみ"},  // RoomOpenSky
     {"Nothing", "Nichts", "无", "なし"},  // RoomNone
     {"Tessellated terrain/ocean and sky", "Tesselliertes Gelände/Meer und Himmel", "细分地形/海洋与天空", "分割地形/海洋と空"},  // RoomTerrainSky
-    {"Terrain/Ocean Settings...", "Gelände-/Meereinstellungen...", "地形/海洋设置...", "地形/海洋設定..."},  // TerrainProperties
+    {"Environment Surface Settings...", "Umgebungsoberfläche...", "环境表面设置...", "環境表面設定..."},  // TerrainProperties
     {"Width (X)", "Breite (X)", "宽度 (X)", "幅 (X)"},  // TerrainWidth
     {"Length (Y)", "Länge (Y)", "长度 (Y)", "長さ (Y)"},  // TerrainLength
     {"Elevation (Z)", "Höhe (Z)", "高度 (Z)", "高さ (Z)"},  // TerrainElevation
@@ -187,10 +187,10 @@ const Entry kTable[] = {
     {"Browse...", "Durchsuchen...", "浏览...", "参照..."},  // TerrainBrowse
     {"Clear material", "Material entfernen", "清除材质", "マテリアルを解除"},  // TerrainClearMaterial
     {"Choose terrain shader/texture", "Gelände-Shader/Textur auswählen", "选择地形着色器/纹理", "地形シェーダー/テクスチャを選択"},  // TerrainChooseMaterial
-    {"Terrain wireframe", "Gelände-Drahtgitter", "地形线框", "地形ワイヤーフレーム"},  // TerrainWire
-    {"Fit Terrain/Ocean", "Gelände/Meer einpassen", "适应地形/海洋", "地形/海洋に合わせる"},  // TerrainFit
-    {"Invalid or oversized terrain.", "Ungültiges oder zu großes Gelände.", "地形无效或过大。", "無効または過大な地形。"},  // TerrainInvalid
-    {"Terrain preview is unavailable on this renderer.", "Geländevorschau ist mit diesem Renderer nicht verfügbar.", "此渲染器不支持地形预览。", "このレンダラーでは地形プレビューを利用できません。"},  // TerrainGLOnly
+    {"Surface wireframe", "Oberflächen-Drahtgitter", "表面线框", "表面ワイヤーフレーム"},  // TerrainWire
+    {"Fit Surface", "Oberfläche einpassen", "适应表面", "表面に合わせる"},  // TerrainFit
+    {"Invalid or oversized surface.", "Ungültige oder zu große Oberfläche.", "表面无效或过大。", "無効または過大な表面。"},  // TerrainInvalid
+    {"Environment surface preview is unavailable on this renderer.", "Umgebungsoberfläche ist mit diesem Renderer nicht verfügbar.", "此渲染器不支持环境表面预览。", "このレンダラーでは環境表面プレビューを利用できません。"},  // TerrainGLOnly
     {"Sun and Sky Settings", "Sonnen- und Himmeleinstellungen", "太阳与天空设置", "太陽と空の設定"},  // DialogSun
     {"Sunlight", "Sonnenlicht", "阳光", "太陽光"},  // SunEnabled
     {"Direction to the sun", "Richtung zur Sonne", "朝向太阳的方向", "太陽の方向"},  // SunDirection
@@ -817,10 +817,64 @@ const Entry kTable[] = {
     {"Focus", "Fokussieren", "聚焦", "フォーカス"},  // WindUIFocus
     {"Add Axial Flow", "Axialströmung hinzufügen", "添加轴向气流", "軸流を追加"},  // WindUIAddAxial
     {"Axial Flow Cylinder", "Axialströmungszylinder", "轴向气流圆柱", "軸流円柱"},  // WindUIAxialCylinder
-    {"Draw Terrain/Ocean and Sky", "Gelände/Meer und Himmel zeichnen", "绘制地形／海洋及天空", "地形・海洋と空を表示"},  // ViewDrawTerrainSky
+    {"Draw Environment", "Umgebung zeichnen", "绘制环境", "環境を表示"},  // ViewDrawTerrainSky
     {"Ice", "Eis", "冰", "氷"},  // TextureIce
     {"Sand", "Sand", "沙", "砂"},  // TextureSand
     {"Snow", "Schnee", "雪", "雪"},  // TextureSnow
+    {"Surface class", "Oberflächenart", "表面类别", "表面分類"},  // EnvClass
+    {"Solid", "Fest", "固体", "固体"},  // EnvSolid
+    {"Liquid", "Flüssig", "液体", "液体"},  // EnvLiquid
+    {"Material preset", "Materialvorgabe", "材质预设", "マテリアルプリセット"},  // EnvPreset
+    {"Custom / neutral", "Benutzerdefiniert / neutral", "自定义／中性", "カスタム／中立"},  // EnvCustom
+    {"Grass", "Gras", "草地", "草"},  // EnvGrass
+    {"Rock", "Fels", "岩石", "岩"},  // EnvRock
+    {"Water", "Wasser", "水", "水"},  // EnvWater
+    {"Lava", "Lava", "熔岩", "溶岩"},  // EnvLava
+    {"Acidic liquid", "Säure", "酸液", "酸性液体"},  // EnvAcid
+    {"Toxic sludge", "Giftiger Schlamm", "有毒污泥", "有毒汚泥"},  // EnvSludge
+    {"Sewage", "Abwasser", "污水", "下水"},  // EnvSewage
+    {"Environment", "Umgebung", "环境", "環境"},  // EnvType
+    {"Ocean", "Meer", "海洋", "海洋"},  // EnvOcean
+    {"Lake", "See", "湖泊", "湖"},  // EnvLake
+    {"Pond / Pool", "Teich / Becken", "池塘／水池", "池／プール"},  // EnvPool
+    {"River", "Fluss", "河流", "川"},  // EnvRiver
+    {"Stream", "Bach", "溪流", "小川"},  // EnvStream
+    {"Waterfall", "Wasserfall", "瀑布", "滝"},  // EnvFall
+    {"Terrain and Sky", "Gelände und Himmel", "地形与天空", "地形と空"},  // EnvTerrain
+    {"Liquid and Sky", "Flüssigkeit und Himmel", "液体与天空", "液体と空"},  // EnvLiquidSky
+    {"Geometry", "Geometrie", "几何", "ジオメトリ"},  // EnvGeometry
+    {"Appearance", "Aussehen", "外观", "外観"},  // EnvAppearance
+    {"Dynamics", "Dynamik", "动态", "ダイナミクス"},  // EnvDynamics
+    {"Surface motion", "Oberflächenbewegung", "表面运动", "表面の動き"},  // EnvMotion
+    {"Still", "Still", "静止", "静止"},  // EnvStill
+    {"Wind ripples", "Windkräuselung", "风致涟漪", "風のさざ波"},  // EnvRipples
+    {"Out at sea", "Offenes Meer", "外海", "外洋"},  // EnvOpenOcean
+    {"Shoreline", "Küste", "岸线", "海岸線"},  // EnvShore
+    {"Flowing", "Fließend", "流动", "流れ"},  // EnvFlow
+    {"Falling", "Fallend", "下落", "落下"},  // EnvFalling
+    {"WMO Sea State", "WMO-Seegang", "WMO 海况", "WMO 海況"},  // EnvSeaState
+    {"0 - Calm (glassy)", "0 - Spiegelglatt", "0 - 镜面平静", "0 - 鏡面状"},  // EnvSea0
+    {"1 - Calm (rippled)", "1 - Gekräuselt", "1 - 微波", "1 - さざ波"},  // EnvSea1
+    {"2 - Smooth (wavelets)", "2 - Schwache Wellen", "2 - 小波", "2 - 小波"},  // EnvSea2
+    {"3 - Slight", "3 - Leicht bewegt", "3 - 轻浪", "3 - やや波立つ"},  // EnvSea3
+    {"4 - Moderate", "4 - Mäßig bewegt", "4 - 中浪", "4 - 波立つ"},  // EnvSea4
+    {"5 - Rough", "5 - Grob", "5 - 大浪", "5 - 荒い"},  // EnvSea5
+    {"6 - Very rough", "6 - Sehr grob", "6 - 巨浪", "6 - 非常に荒い"},  // EnvSea6
+    {"7 - High", "7 - Hoch", "7 - 狂浪", "7 - 高波"},  // EnvSea7
+    {"8 - Very high", "8 - Sehr hoch", "8 - 非常高浪", "8 - 非常に高波"},  // EnvSea8
+    {"9 - Phenomenal", "9 - Außergewöhnlich", "9 - 异常巨浪", "9 - 異常な高波"},  // EnvSea9
+    {"Wave height: %s m", "Wellenhöhe: %s m", "波高：%s 米", "波高: %s m"},  // EnvWaveHeight
+    {"Reference wind speed (typical)", "Referenzwind (typisch)", "参考风速（典型）", "参考風速（目安）"},  // EnvWindRef
+    {"Current horizontal global wind", "Aktueller horizontaler globaler Wind", "当前水平全局风", "現在の水平グローバル風"},  // EnvWindCurrent
+    {"Within reference", "Im Referenzbereich", "符合参考", "参考範囲内"},  // EnvWindGreen
+    {"Near reference", "Nahe Referenzbereich", "接近参考", "参考範囲付近"},  // EnvWindAmber
+    {"Outside reference", "Außerhalb Referenzbereich", "超出参考", "参考範囲外"},  // EnvWindRed
+    {"Reference only: swell, fetch and currents also affect wave height. Wind is not changed.", "Nur Referenz: Dünung, Windwirkstrecke und Strömung beeinflussen die Wellenhöhe. Wind bleibt unverändert.", "仅供参考：涌浪、风区和水流也影响波高。不修改风速。", "目安のみ。うねり、吹送距離、海流も波高に影響します。風は変更しません。"},  // EnvWindNote
+    {"Flat preview in Phase 1. Surface dynamics and waterfall geometry follow in later phases.", "Flache Vorschau in Phase 1. Dynamik und Wasserfallgeometrie folgen später.", "第一阶段为平面预览。表面动态和瀑布几何将在后续阶段加入。", "フェーズ1は平面プレビュー。表面の動きと滝の形状は後のフェーズで追加します。"},  // EnvPhaseNote
+    {"Open Scene (.efxscn)...", "Szene öffnen (.efxscn)...", "打开场景 (.efxscn)...", "シーンを開く (.efxscn)..."},  // SceneOpen
+    {"Save Scene (.efxscn)...", "Szene speichern (.efxscn)...", "保存场景 (.efxscn)...", "シーンを保存 (.efxscn)..."},  // SceneSave
+    {"Save the .efx effect separately before saving its scene.", "Speichern Sie zuerst den .efx-Effekt separat.", "请先单独保存 .efx 特效。", "先に .efx エフェクトを個別に保存してください。"},  // SceneSaveEffectFirst
+    {"Invalid scene or missing/unreadable .efx reference.", "Ungültige Szene oder fehlende/unlesbare .efx-Referenz.", "场景无效或 .efx 引用缺失／不可读。", "無効なシーン、または .efx 参照が欠落／読み取り不可。"},  // SceneInvalid
 };
 
 static_assert(sizeof(kTable) / sizeof(kTable[0]) == static_cast<size_t>(Str::Count),

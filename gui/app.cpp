@@ -216,6 +216,21 @@ uint32_t packColour(const theme::Color& c, float scale = 1.0f) {
                        to255(c.a));
 }
 
+scene::WallTexture presetTexture(environment::Material material) {
+    using environment::Material;
+    using scene::WallTexture;
+    switch (material) {
+        case Material::Dirt: return WallTexture::Dirt;
+        case Material::Grass: return WallTexture::Grass;
+        case Material::Ice: return WallTexture::Ice;
+        case Material::Rock: return WallTexture::Rock;
+        case Material::Sand: return WallTexture::Sand;
+        case Material::Snow: return WallTexture::Snow;
+        case Material::Custom: return WallTexture::None;
+        default: return WallTexture::Liquid;
+    }
+}
+
 }  // namespace
 
 void App::selectPreviewEnvironment(int style) {
@@ -259,17 +274,23 @@ void App::rebuildGeometry() {
         terrain.length = settings_.terrainLength;
         terrain.elevation = settings_.terrainElevation;
         terrain.spacing = settings_.terrainSpacing;
-        terrain.colour = settings_.terrainColourOverride
-            ? packColour({settings_.terrainColour[0], settings_.terrainColour[1],
-                          settings_.terrainColour[2], 1.0f})
-            : (settings_.terrainMaterial.empty() ? environment::baseColour(settings_.surface.material) : 0xFFFFFFFFu);
         terrainMesh_ = scene::buildTerrain(terrain);
         ++terrainRevision_;
     }
-
+    if (style == scene::RoomStyle::TerrainSky && !terrainMesh_.vertices.empty()) {
+        const bool builtin = settings_.terrainMaterial.empty() &&
+            presetTexture(settings_.surface.material) != scene::WallTexture::None;
+        for (auto& v : terrainMesh_.vertices) {
+            // Custom game shaders retain the Phase 1 normalized UV convention.
+            const float u = v.pos[0] / settings_.terrainWidth + .5f;
+            const float t = v.pos[1] / settings_.terrainLength + .5f;
+            v.uv[0] = builtin ? v.pos[0] / 640.0f : u;
+            v.uv[1] = builtin ? v.pos[1] / 640.0f : t;
+        }
+        ++terrainRevision_;
+    }
     roomMesh_ = scene::buildRoomLit(roomSize_, worldScale, packColour(wall), style,
-                                    sun, settings_.sunAmbient,
-                                    settings_.sunEnabled && style != scene::RoomStyle::OpenSky, true);
+                                    {}, 1.0f, false, true);
     // Material repetition is independent of measurement grid/ruler scales.
     scene::mapRoomTextureUV(roomMesh_, roomSize_,
                             static_cast<scene::WallTexture>(settings_.roomTexture));
@@ -410,6 +431,7 @@ void App::shutdown() {
     settleTextureJobs();
     // Closing the application without OK must not commit pending wind edits.
     closeWindDialog(false);
+    closeTerrainDialog(false);
 
     // Die Wiedergabe-Einstellungen zurueck in die Datei.
     settings_.playbackMode = static_cast<int>(playback_.mode);
@@ -1045,12 +1067,33 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         if (camera_.distance() <= 0.0f) camera_.reset(settings_.worldScale);
     }
 
-    if (fitTerrainPending_ && settings_.roomStyle == 3 && renderer->supportsTerrain() &&
-        !terrainMesh_.vertices.empty()) {
+    if (fitTerrainPending_) {
+        // Frame the authored working bounds and origin; never the skydome.
+        camera::Vec3 lo{}, hi{};
+        const auto include = [&](const camera::Vec3& point) {
+            lo.x=std::min(lo.x,point.x); lo.y=std::min(lo.y,point.y); lo.z=std::min(lo.z,point.z);
+            hi.x=std::max(hi.x,point.x); hi.y=std::max(hi.y,point.y); hi.z=std::max(hi.z,point.z);
+        };
+        if (settings_.roomStyle == 3 && renderer->supportsTerrain()) {
+            include({-settings_.terrainWidth*.5f,-settings_.terrainLength*.5f,settings_.terrainElevation});
+            include({ settings_.terrainWidth*.5f, settings_.terrainLength*.5f,settings_.terrainElevation});
+        } else {
+            for (const auto& v : roomMesh_.vertices) include({v.pos[0],v.pos[1],v.pos[2]});
+        }
+        if (settings_.drawWindZones) for (const auto& item : settings_.localWind) {
+            camera::Vec3 center; float radius=0;
+            if (scene::windZoneBounds(item.zone, center, radius)) {
+                include(center-camera::Vec3{radius,radius,radius});
+                include(center+camera::Vec3{radius,radius,radius});
+            }
+        }
         camera_.reset(settings_.worldScale);
-        const float radius = 0.5f * std::sqrt(settings_.terrainWidth * settings_.terrainWidth +
-                                             settings_.terrainLength * settings_.terrainLength);
-        camera_.setDistance(camera_.distanceToFit(radius + std::fabs(settings_.terrainElevation)));
+        camera_.orbit(-70.0f, 70.0f); // elevated three-quarter view, not edge-on
+        camera_.setTarget((lo+hi)*.5f);
+        const float radius=std::max(20.0f,camera::length(hi-lo)*.5f);
+        const float halfAngle=std::atan(std::tan(camera_.fieldOfView()*0.00872664626f)*
+                                       std::min(1.0f,innerW/innerH));
+        camera_.setDistance(1.15f*radius/std::max(.001f,std::sin(halfAngle)));
         fitTerrainPending_ = false;
     }
     if(focusWindZonePending_>=0){
@@ -1135,7 +1178,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         const float cz = sunView[2]*x + sunView[6]*y + sunView[10]*z + sunView[14];
         const float distance = std::sqrt(cx*cx + cy*cy + cz*cz);
         const float skyDistance = std::sqrt(x*x + y*y + z*z);
-        if (cz < -0.001f && distance > 0.001f && skyDistance > 0.001f) {
+        if (cz < -0.001f && distance > 0.001f && skyDistance > 0.001f && z >= 0.0f) {
             auto disc = sunMesh_;
             const float elevation = std::asin(std::clamp(z / skyDistance, -1.0f, 1.0f));
             const float t = std::clamp(elevation / 0.261799388f, 0.0f, 1.0f);
@@ -1295,15 +1338,21 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             : scene::outdoorGridIntervals(settings_.worldScale * settings_.gridMajorFeet(),
                 settings_.gridSubdivision(), settings_.drawMinorGrid,
                 pixelsPerUnit, previous, minimum);
+        scene::RoomSize gridSize = roomSize_;
+        if (terrainActive) {
+            gridSize.groundHalfX = settings_.terrainWidth * .5f;
+            gridSize.groundHalfY = settings_.terrainLength * .5f;
+            gridSize.floorZ = settings_.terrainElevation;
+        }
+        const unsigned faces = scene::visibleGridFaces(gridSize,camera_.position(),enclosed);
+        // Quantize the fade to avoid rebuilding the line buffer for tiny
+        // camera changes. The underlying measurement spacing is unchanged.
+        const int fade = int(std::clamp(intervals.major*pixelsPerUnit/8.0f,0.0f,1.0f)*16.0f+.5f);
         if (gridDirty_ || intervals.major != gridIntervals_.major ||
-            intervals.minor != gridIntervals_.minor) {
+            intervals.minor != gridIntervals_.minor || faces != gridFaces_ || fade != gridFade_) {
             gridIntervals_ = intervals;
-            scene::RoomSize gridSize = roomSize_;
-            if (terrainActive) {
-                gridSize.groundHalfX = settings_.terrainWidth * 0.5f;
-                gridSize.groundHalfY = settings_.terrainLength * 0.5f;
-                gridSize.floorZ = settings_.terrainElevation;
-            }
+            gridFaces_ = faces;
+            gridFade_ = fade;
             // Leave the approved terrain grid's appearance unchanged. For the
             // Room/Floor, choose neutral contrast against the representative
             // surface (including its actual tint and light); Nothing uses the
@@ -1326,8 +1375,11 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                 }
                 colours = scene::roomGridColours(surface);
             }
+            const auto faded = [&](uint32_t c) {
+                return (c & 0xFFFFFFu) | (((c >> 24)*unsigned(fade)/16u)<<24);
+            };
             gridLines_ = scene::buildReferenceGrid(gridSize, intervals,
-                colours.minor, colours.major, colours.zero, enclosed);
+                faded(colours.minor), faded(colours.major), faded(colours.zero), enclosed, faces);
             gridDirty_ = false;
         }
     }
@@ -1394,7 +1446,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         renderer->setBlend(render::Blend::Opaque);
         renderer->setDepthTest(true);
         renderer->setDepthWrite(true);
-        renderer->setCulling(render::Cull::None);
+        renderer->setCulling(render::Cull::BackFaces);
         renderer->setAlphaTest(0);
         renderer->setLights(nullptr, 0);
         // Recompute the display color from the authored base, never from a
@@ -1417,31 +1469,24 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             terrainLightingDirty_ = false;
             terrainLightAlpha_ = static_cast<uint8_t>(alpha);
         }
-        const auto texture = !settings_.terrainMaterial.empty() && !settings_.terrainWireframe
-            ? textureFor(renderer, settings_.terrainMaterial, elapsed * 0.001f)
-            : render::kNoTexture;
+        render::TextureId texture = render::kNoTexture;
         if (!settings_.terrainWireframe) {
-            // Draw the small background-only apron after the full sky and
-            // before the editable surface. It shares the flat terrain's lit
-            // colour and UV mapping, but cannot occlude particles or change
-            // the working mesh's collision, grid or tessellation.
-            scene::TerrainSettings footprint;
-            footprint.width = settings_.terrainWidth;
-            footprint.length = settings_.terrainLength;
-            footprint.elevation = settings_.terrainElevation;
-            const auto horizon = scene::buildTerrainHorizon(
-                footprint, terrainMesh_.vertices.front().colour);
-            renderer->setFill(render::Fill::Solid);
-            renderer->setDepthTest(false);
-            renderer->setDepthWrite(false);
-            renderer->setBlend(render::Blend::AlphaBlend);
-            renderer->drawTriangles(
-                reinterpret_cast<const render::Vertex*>(horizon.vertices.data()),
-                static_cast<int>(horizon.vertices.size()), horizon.indices.data(),
-                static_cast<int>(horizon.indices.size()), texture);
-            renderer->setDepthTest(true);
-            renderer->setDepthWrite(true);
-            renderer->setBlend(render::Blend::Opaque);
+            if (!settings_.terrainMaterial.empty()) {
+                texture = textureFor(renderer, settings_.terrainMaterial, elapsed * .001f);
+            } else {
+                const auto kind = presetTexture(settings_.surface.material);
+                if (terrainTextureKind_ != static_cast<int>(kind)) {
+                    if (terrainTexture_ != render::kNoTexture) renderer->destroyTexture(terrainTexture_);
+                    terrainTexture_ = render::kNoTexture;
+                    const int resolution = scene::wallTextureResolution(kind);
+                    // Grayscale detail with the selected preset's independent tint.
+                    const auto pixels = scene::buildWallTexture(kind, resolution, scene::rgba(225,225,225));
+                    if (!pixels.empty())
+                        terrainTexture_ = renderer->createTexture(pixels.data(),resolution,resolution,false,true);
+                    terrainTextureKind_ = static_cast<int>(kind);
+                }
+                texture = terrainTexture_;
+            }
         }
         renderer->setFill(settings_.terrainWireframe ? render::Fill::Wireframe : render::Fill::Solid);
         if (settings_.terrainWireframe) {

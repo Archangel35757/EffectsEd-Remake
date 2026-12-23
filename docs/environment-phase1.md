@@ -4,20 +4,28 @@ Base: experimental, Build #70. Phase 1 establishes the editor controls and scene
 persistence without changing Raven's `.efx` format or the SOF2 particle runtime.
 
 ## Environment Surface Settings
-- Surface class: solid or liquid. Solid presets: neutral/custom, dirt, grass, ice,
+- Terrain and Sky / Liquid and Sky radio buttons select the surface class. Solid presets: neutral/custom, dirt, grass, ice,
   rock, sand, snow. Liquid presets: water, lava, acid, toxic sludge, sewage.
-- User shader/texture and manual colour override are independent of the selected
-  material. Automatic colours are preview tints; advanced liquid shaders,
-  animated motion, heightmaps and deformable layers are not implemented here.
+- Presets select a built-in texture and its default colour immediately. Optional
+  custom shader/texture and colour override remain available. Selecting a preset
+  again clears those overrides. Advanced liquid shaders, animated motion,
+  heightmaps and deformable layers are not implemented here.
 - Liquid environment types: ocean, lake, pond/pool, river, stream, waterfall.
   The Dynamics tab limits motion choices to that environment (out at sea or
   shoreline for ocean; still/ripples for lake or pool; flowing for river/stream;
   falling for waterfall). All still use the existing planar mesh in this phase.
-- The geometry, appearance and dynamics controls edit one draft. Cancel discards
-  the draft. Invalid/oversized mesh dimensions cannot be applied.
-- Draw Environment > Terrain and Sky / Liquid and Sky are mutually exclusive
-  with legacy Draw Room / Floor Only. Room texture, grid and rulers are unchanged.
-- The sun has a larger bright opaque core and soft halo; no liquid reflection
+- The geometry, appearance and dynamics controls edit one live-preview draft.
+  Cancel restores previous settings and camera. Invalid/oversized mesh dimensions cannot be applied.
+- Draw Environment is a single visibility toggle, mutually exclusive with legacy
+  Draw Room / Floor Only. The settings dialog chooses terrain or liquid.
+- Build #72: restore black below the sky hemisphere; no extended terrain apron.
+  Hide terrain/room grid backfaces and terrain underside in the editor. Future
+  underwater preview will explicitly draw the appropriate liquid underside.
+  Room lighting is independent of the outdoor sun. Mute and distance-fade grid
+  lines; keep world-scale spacing and brick/tile appearance. Natural textures
+  use a less repetitive procedural pattern. Frame Scene frames authored bounds
+  (not sky) from an elevated angle.
+- The sun has a bright opaque core and softer radial halo; no liquid reflection
   simulation is asserted in this phase.
 - Fresh installations prefer OpenGL 3.3. Saved explicit D3D11 preferences and
   renderer fallback are retained. D3D11 does not gain advanced terrain preview
@@ -57,7 +65,7 @@ of placed models or multiple effect placements. Those expand in later phases.
    still usable; old .efx content opens unchanged.
 2. Verify terrain/ liquid/ legacy Room/ Floor Only mutual exclusion and that
    Nothing keeps requested grid/rulers. Compare #70 at all world scales.
-3. Select every preset and confirm automatic tint; shader and manual colours
+3. Select every preset and confirm immediate texture and colour; shader and manual colours
    remain overrideable. Cancel leaves original settings intact.
 4. Select water + ocean: code 0–9; wind references in knots and units/s;
    green/amber/red match actual global wind, without changing wind settings.

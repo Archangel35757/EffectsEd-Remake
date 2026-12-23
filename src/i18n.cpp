@@ -188,7 +188,7 @@ const Entry kTable[] = {
     {"Clear material", "Material entfernen", "清除材质", "マテリアルを解除"},  // TerrainClearMaterial
     {"Choose terrain shader/texture", "Gelände-Shader/Textur auswählen", "选择地形着色器/纹理", "地形シェーダー/テクスチャを選択"},  // TerrainChooseMaterial
     {"Surface wireframe", "Oberflächen-Drahtgitter", "表面线框", "表面ワイヤーフレーム"},  // TerrainWire
-    {"Fit Surface", "Oberfläche einpassen", "适应表面", "表面に合わせる"},  // TerrainFit
+    {"Frame Scene", "Szene einpassen", "取景场景", "シーン全体を表示"},  // TerrainFit
     {"Invalid or oversized surface.", "Ungültige oder zu große Oberfläche.", "表面无效或过大。", "無効または過大な表面。"},  // TerrainInvalid
     {"Environment surface preview is unavailable on this renderer.", "Umgebungsoberfläche ist mit diesem Renderer nicht verfügbar.", "此渲染器不支持环境表面预览。", "このレンダラーでは環境表面プレビューを利用できません。"},  // TerrainGLOnly
     {"Sun and Sky Settings", "Sonnen- und Himmeleinstellungen", "太阳与天空设置", "太陽と空の設定"},  // DialogSun

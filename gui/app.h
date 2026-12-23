@@ -363,6 +363,7 @@ private:
     void closeWindDialog(bool accept);
     void drawSunDialog();
     void drawTerrainDialog();
+    void closeTerrainDialog(bool accept);
     void drawGridSettingsDialog();
     void drawDriverInfoDialog();
     // Effects > Import Sprite Sheet... (gui/app_sprites.cpp).
@@ -932,6 +933,12 @@ private:
     scene::Mesh roomMesh_;
     scene::TerrainMesh terrainMesh_;
     scene::TerrainSettings terrainDraft_;
+    layout::Settings terrainBackup_;
+    bool terrainDialogOpen_ = false;
+    camera::Orbit terrainCameraBackup_;
+    render::TextureId terrainTexture_ = render::kNoTexture;
+    int terrainTextureKind_ = -1;
+    float terrainPickerOriginal_[3] = {}, terrainPickerColour_[3] = {};
     environment::Surface surfaceDraft_;
     uint64_t terrainRevision_ = 0;
     bool terrainLightingDirty_ = true;
@@ -947,6 +954,8 @@ private:
     scene::LineSet gridLines_;
     bool gridDirty_ = true;
     scene::GridIntervals gridIntervals_{};
+    unsigned gridFaces_ = 0;
+    int gridFade_ = -1;
     bool showGridSettings_ = false;
     int gridDraftBase_ = 8, gridDraftFeet_ = 8;
     bool gridDraftMinor_ = true;

@@ -24,6 +24,19 @@
 namespace efx::gui {
 namespace shared {
 
+// ColorPicker4 is used with alpha disabled so ImGui can show the initial RGB
+// alongside the draft. The three-component API has no reference-color argument.
+inline bool colorPicker3WithOriginal(const char* label, float* rgb, const float* original) {
+    float rgba[4] = {rgb[0], rgb[1], rgb[2], 1.0f};
+    const float ref[4] = {original[0], original[1], original[2], 1.0f};
+    const bool changed = ImGui::ColorPicker4(label, rgba,
+        ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_DisplayRGB |
+        ImGuiColorEditFlags_DisplayHSV | ImGuiColorEditFlags_DisplayHex |
+        ImGuiColorEditFlags_Uint8, ref);
+    if (changed) for (int i=0;i<3;++i) rgb[i] = rgba[i];
+    return changed;
+}
+
 // Getippte Zahlen gelten, wenn das Tippen endet — nicht bei jeder Ziffer.
 //
 // ImGui uebernimmt den Text eines Zahlenfelds bei jedem Tastendruck. Wer in

@@ -50,6 +50,9 @@ void App::releaseGraphicsResources(render::Renderer* renderer) {
     if (!renderer) return;
     clearTextures(renderer);
     if (wallTexture_ != render::kNoTexture) renderer->destroyTexture(wallTexture_);
+    if (terrainTexture_ != render::kNoTexture) renderer->destroyTexture(terrainTexture_);
+    terrainTexture_ = render::kNoTexture;
+    terrainTextureKind_ = -1;
     if (fallbackTexture_ != render::kNoTexture) renderer->destroyTexture(fallbackTexture_);
     wallTexture_ = render::kNoTexture;
     fallbackTexture_ = render::kNoTexture;
@@ -77,6 +80,8 @@ void App::forgetGraphicsResources() {
     // zweites Mal vermerkt wurde.
     missingTextures_.clear();
     wallTexture_ = render::kNoTexture;
+    terrainTexture_ = render::kNoTexture;
+    terrainTextureKind_ = -1;
     wallTextureKind_ = -1;   // erzwingt das Neubauen der Wandtextur
 
     // Der Ersatzfleck fuer fehlende Bilder — er gehoerte dem alten Renderer.

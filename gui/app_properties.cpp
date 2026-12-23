@@ -518,8 +518,12 @@ bool colourButton(const char* id, Vec3& colour, bool set) {
     ImGui::PushID(id);
     ImVec4 shown(colour[0], colour[1], colour[2], 1.0f);
     if (!set) shown = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);  // Engine-Vorgabe: weiss
+    static float pickerValue[3], pickerOriginal[3];
     if (ImGui::ColorButton("##swatch", shown, ImGuiColorEditFlags_NoAlpha,
                            ImVec2(g_page.field, ImGui::GetFrameHeight()))) {
+        pickerValue[0]=pickerOriginal[0]=shown.x;
+        pickerValue[1]=pickerOriginal[1]=shown.y;
+        pickerValue[2]=pickerOriginal[2]=shown.z;
         ImGui::OpenPopup("pick");
     }
     testmarke::marke(id);
@@ -541,24 +545,25 @@ bool colourButton(const char* id, Vec3& colour, bool set) {
                                 kPalette[k][2] / 255.0f, 1.0f);
             if (ImGui::ColorButton("##palette", swatch, ImGuiColorEditFlags_NoAlpha,
                                    ImVec2(cell, cell))) {
-                colour[0] = swatch.x;
-                colour[1] = swatch.y;
-                colour[2] = swatch.z;
-                changed = true;
-                ImGui::CloseCurrentPopup();
+                pickerValue[0] = swatch.x;
+                pickerValue[1] = swatch.y;
+                pickerValue[2] = swatch.z;
             }
             testmarke::marke(("palette" + std::to_string(k)).c_str());
             ImGui::PopID();
         }
         ImGui::Separator();
-        float value[3] = {shown.x, shown.y, shown.z};
-        if (ImGui::ColorPicker3("##picker", value,
-                                ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_InputRGB)) {
-            colour[0] = value[0];
-            colour[1] = value[1];
-            colour[2] = value[2];
+        shared::colorPicker3WithOriginal("##picker", pickerValue, pickerOriginal);
+        if (ImGui::Button(tr(Str::MsgOk))) {
+            colour[0] = pickerValue[0];
+            colour[1] = pickerValue[1];
+            colour[2] = pickerValue[2];
             changed = true;
+            ImGui::CloseCurrentPopup();
         }
+        testmarke::marke("colour_ok");
+        ImGui::SameLine();
+        if (ImGui::Button(tr(Str::MsgCancel))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     ImGui::PopID();

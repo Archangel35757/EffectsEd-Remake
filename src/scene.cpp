@@ -110,46 +110,6 @@ TerrainMesh buildTerrain(const TerrainSettings& settings) {
     return mesh;
 }
 
-Mesh buildTerrainHorizon(const TerrainSettings& settings, uint32_t litColour) {
-    Mesh mesh;
-    if (!std::isfinite(settings.width) || !std::isfinite(settings.length) ||
-        !std::isfinite(settings.elevation) || settings.width <= 0.0f ||
-        settings.length <= 0.0f) return mesh;
-
-    // Three concentric rectangular bands, with an exact hole for the working
-    // mesh. No extra tessellation. Fade to zero opacity so the actual sky
-    // (including sun/horizon variation) shows through, not a clear-colour gap.
-    constexpr float offsets[] = {0.0f, 512.0f, 1800.0f, 4096.0f};
-    constexpr uint32_t opacities[] = {255u, 235u, 128u, 0u};
-    const float hx = settings.width * 0.5f;
-    const float hy = settings.length * 0.5f;
-    for (uint16_t ring = 0; ring < 4; ++ring) {
-        const float x = hx + offsets[ring];
-        const float y = hy + offsets[ring];
-        const camera::Vec3 corners[] = {
-            {-x,-y,settings.elevation}, {x,-y,settings.elevation},
-            {x,y,settings.elevation}, {-x,y,settings.elevation}
-        };
-        for (const auto& p : corners) {
-            Vertex v{};
-            v.pos[0] = p.x; v.pos[1] = p.y; v.pos[2] = p.z;
-            v.uv[0] = p.x / settings.width + 0.5f;
-            v.uv[1] = p.y / settings.length + 0.5f;
-            v.colour = (litColour & 0x00FFFFFFu) | (opacities[ring] << 24);
-            mesh.vertices.push_back(v);
-        }
-        if (ring == 0) continue;
-        for (uint16_t side = 0; side < 4; ++side) {
-            const auto a = static_cast<uint16_t>((ring-1)*4 + side);
-            const auto b = static_cast<uint16_t>((ring-1)*4 + (side+1)%4);
-            const auto c = static_cast<uint16_t>(b+4);
-            const auto d = static_cast<uint16_t>(a+4);
-            mesh.indices.insert(mesh.indices.end(), {a,d,c,a,c,b});
-        }
-    }
-    return mesh;
-}
-
 Mesh buildRoom(const RoomSize& size, float worldScale, uint32_t wallColour) {
     (void)worldScale;  // der Raum haengt nicht vom Massstab ab
     return buildRoomLit(size, worldScale, wallColour, RoomStyle::Enclosed, camera::Vec3{},
@@ -238,17 +198,26 @@ GridIntervals roomGridIntervals(float worldScale, bool minors, float pixelsPerUn
     return {major, steps[i]};
 }
 
+unsigned visibleGridFaces(const RoomSize& size, const camera::Vec3& eye, bool walls) {
+    unsigned result = eye.z > size.floorZ ? GridFloor : 0u;
+    if (!walls) return result;
+    if (eye.z < size.ceilingZ) result |= GridCeiling;
+    if (eye.y > -size.halfY) result |= GridNegY;
+    if (eye.y <  size.halfY) result |= GridPosY;
+    if (eye.x > -size.halfX) result |= GridNegX;
+    if (eye.x <  size.halfX) result |= GridPosX;
+    return result;
+}
+
 GridColours roomGridColours(uint32_t surfaceColour) {
-    // The luminance estimate is for contrast in the displayed preview, not
-    // physical light transport. Major and minor use the same neutral polarity.
-    // A nearly opaque major line and faint minor line preserve hierarchy on
-    // black, dark themes, light materials and custom background colours.
     const float luma = 0.2126f * (surfaceColour & 255u) +
                        0.7152f * ((surfaceColour >> 8) & 255u) +
                        0.0722f * ((surfaceColour >> 16) & 255u);
-    const int level = luma < 115.0f ? 230 : 25;
-    return {rgba(level, level, level, 60), rgba(level, level, level, 242),
-            rgba(level, level, level, 255)};
+    // Muted neutral contrast with distinctly weaker subdivisions. Never
+    // choose almost-opaque white even on the darkest material.
+    const int level = luma < 115.0f ? 172 : 32;
+    return {rgba(level, level, level, 48), rgba(level, level, level, 115),
+            rgba(level, level, level, 145)};
 }
 
 GridIntervals outdoorGridIntervals(float major, int base, bool minors,
@@ -278,7 +247,7 @@ GridIntervals outdoorGridIntervals(float major, int base, bool minors,
 }
 
 LineSet buildReferenceGrid(const RoomSize& size, GridIntervals intervals,
-                           uint32_t colour, uint32_t majorColour, uint32_t zeroColour, bool walls) {
+                           uint32_t colour, uint32_t majorColour, uint32_t zeroColour, bool walls, unsigned faces) {
     LineSet lines;
     if (!(intervals.major > 0) || !std::isfinite(intervals.major)) return lines;
     const float cell = intervals.minor > 0 ? intervals.minor : intervals.major;
@@ -310,23 +279,29 @@ LineSet buildReferenceGrid(const RoomSize& size, GridIntervals intervals,
     const auto xs = positions(-hx, hx);
     const auto ys = positions(-hy, hy);
 
-    // Boden
+    // Floor: only the inward-facing side is visible.
+    if (faces & GridFloor) {
     for (float x : xs) addLine(lines, {x, -hy, z0}, {x, hy, z0}, lineColour(x));
     for (float y : ys) addLine(lines, {-hx, y, z0}, {hx, y, z0}, lineColour(y));
+    }
     if (!walls) return lines;
 
     const auto zs = positions(size.floorZ, size.ceilingZ);
 
-    // Decke
+    // Ceiling
+    if (faces & GridCeiling) {
     for (float x : xs) addLine(lines, {x, -hy, z1}, {x, hy, z1}, lineColour(x));
     for (float y : ys) addLine(lines, {-hx, y, z1}, {hx, y, z1}, lineColour(y));
+    }
     // Wand vorn und hinten (y = -hy, +hy)
     for (const float wy : {-hy + lift, hy - lift}) {
+        if (!(faces & (wy < 0 ? GridNegY : GridPosY))) continue;
         for (float x : xs) addLine(lines, {x, wy, size.floorZ}, {x, wy, size.ceilingZ}, lineColour(x));
         for (float z : zs) addLine(lines, {-hx, wy, z}, {hx, wy, z}, lineColour(z));
     }
     // Waende links und rechts (x = -hx, +hx)
     for (const float wx : {-hx + lift, hx - lift}) {
+        if (!(faces & (wx < 0 ? GridNegX : GridPosX))) continue;
         for (float y : ys) addLine(lines, {wx, y, size.floorZ}, {wx, y, size.ceilingZ}, lineColour(y));
         for (float z : zs) addLine(lines, {wx, -hy, z}, {wx, hy, z}, lineColour(z));
     }
@@ -687,13 +662,11 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
     if (style == RoomStyle::None || style == RoomStyle::TerrainSky) return mesh;
     (void)worldScale;  // der Raum haengt nicht vom Massstab ab (gemessen)
 
-    // Helligkeit je Flaeche wie im Original (Lichtmodell mit Umgebung 0.4,
-    // gemessen in der Grundansicht): Rueckwand 0.87, Seitenwaende 0.78,
-    // Boden 0.75, Decke 0.44.
-    auto shadeFor = [&](const camera::Vec3& normal, float baseFactor) {
-        const float lit = sunEnabled && includeWalls && style == RoomStyle::Enclosed
-            ? sunLambert(normal, sunDirection, ambient) : 1.0f;
-        return shade(wallColour, baseFactor * lit);
+    // Legacy preview is deliberately independent of the outdoor solar state.
+    // Keep dynamic .efx lights in the renderer, not in this baked neutral fill.
+    (void)sunDirection; (void)ambient; (void)sunEnabled;
+    auto shadeFor = [&](const camera::Vec3&, float factor) {
+        return shade(wallColour, factor);
     };
     // Jede Flaeche traegt die Textur 8 x 8 Mal (Texturkoordinaten -4..+4),
     // egal wie gross sie ist — so macht es das Original.
@@ -710,7 +683,7 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
     const camera::Vec3 f10{ hx, -hy, z0};
     const camera::Vec3 f11{ hx,  hy, z0};
     const camera::Vec3 f01{-hx,  hy, z0};
-    addQuad(mesh, f00, f10, f11, f01, shadeFor({0, 0, 1}, 0.75f), kRepeats);
+    addQuad(mesh, f00, f10, f11, f01, shadeFor({0, 0, 1}, open ? 0.75f : 0.96f), kRepeats);
     auto mapUV = [&]() {
         for (size_t i=0; i<mesh.vertices.size(); ++i) {
             auto& v=mesh.vertices[i];
@@ -725,18 +698,18 @@ Mesh buildRoomLit(const RoomSize& size, float worldScale, uint32_t wallColour,
     const camera::Vec3 c10{ hx, -hy, z1};
     const camera::Vec3 c11{ hx,  hy, z1};
     const camera::Vec3 c01{-hx,  hy, z1};
-    addQuad(mesh, c00, c01, c11, c10, shadeFor({0, 0, -1}, 0.44f), kRepeats);  // Decke
-    addQuad(mesh, f00, c00, c10, f10, shadeFor({0, 1, 0}, 0.87f), kRepeats);   // -Y (vorn)
-    addQuad(mesh, f11, c11, c01, f01, shadeFor({0, -1, 0}, 0.87f), kRepeats);  // +Y (hinten)
-    addQuad(mesh, f01, c01, c00, f00, shadeFor({1, 0, 0}, 0.78f), kRepeats);   // -X
-    addQuad(mesh, f10, c10, c11, f11, shadeFor({-1, 0, 0}, 0.78f), kRepeats);  // +X
+    addQuad(mesh, c00, c01, c11, c10, shadeFor({0, 0, -1}, 0.80f), kRepeats);  // Decke
+    addQuad(mesh, f00, c00, c10, f10, shadeFor({0, 1, 0}, 0.92f), kRepeats);   // -Y (vorn)
+    addQuad(mesh, f11, c11, c01, f01, shadeFor({0, -1, 0}, 0.92f), kRepeats);  // +Y (hinten)
+    addQuad(mesh, f01, c01, c00, f00, shadeFor({1, 0, 0}, 0.86f), kRepeats);   // -X
+    addQuad(mesh, f10, c10, c11, f11, shadeFor({-1, 0, 0}, 0.86f), kRepeats);  // +X
     mapUV();
     return mesh;
 }
 
 void mapRoomTextureUV(Mesh& mesh, const RoomSize& size, WallTexture kind) {
     const bool tile = kind == WallTexture::Tile;
-    const float repeat = tile ? roomTileSize() : 80.0f;
+    const float repeat = tile ? roomTileSize() : kind == WallTexture::Brick ? 80.0f : 640.0f;
     for (size_t i = 0; i < mesh.vertices.size(); ++i) {
         auto& v = mesh.vertices[i];
         v.uv[0] *= 20.0f / repeat;
@@ -754,8 +727,8 @@ Mesh buildSky(float radiusUnits, const camera::Vec3& sunDirection,
     Mesh mesh;
     if (radiusUnits <= 0.0f) return mesh;
 
-    // Full sphere: below the horizon the camera must still see sky/haze
-    // rather than the user's viewport clear colour. Preserve upper dome.
+    // Black lower hemisphere provides a circular, render-only background.
+    // The working mesh remains finite and independent of this dome.
     constexpr int kRings = 8;     // per hemisphere
     constexpr int kSegments = 24; // rundherum
     const camera::Vec3 toSun = camera::normalise(sunDirection);
@@ -827,7 +800,7 @@ Mesh buildSky(float radiusUnits, const camera::Vec3& sunDirection,
                 v.pos[2] = position.z;
                 v.uv[0] = 0.0f;
                 v.uv[1] = 0.0f;
-                v.colour = colourAt(corners[i]);
+                v.colour = ring < 0 ? rgba(0, 0, 0) : colourAt(corners[i]);
                 mesh.vertices.push_back(v);
             }
             for (uint16_t offset : {uint16_t{0}, uint16_t{1}, uint16_t{2},
@@ -865,8 +838,8 @@ Mesh buildSunDisc(const camera::Vec3& sunDirection, float radiusUnits,
         mesh.vertices.push_back(v);
     };
     emit(centre, colour);
-    const float radii[] = {0.94f, 1.0f, 1.65f, 2.4f};
-    const unsigned alpha[] = {255, 255, 45, 0};
+    const float radii[] = {0.94f, 1.12f, 1.85f, 2.65f};
+    const unsigned alpha[] = {255, 245, 48, 0};
     for (int ring = 0; ring < 4; ++ring) {
         const uint32_t c = (colour & 0x00FFFFFFu) |
             (((colour >> 24) * alpha[ring] / 255u) << 24);
@@ -923,21 +896,6 @@ float fbm(float u,float v,int cells,unsigned seed) {
     return noise(u,v,cells,seed)*.50f + noise(u,v,cells*2,seed+11)*.27f +
            noise(u,v,cells*4,seed+23)*.15f + noise(u,v,cells*8,seed+37)*.08f;
 }
-struct Cells { float edge, tone, distance; };
-Cells cellular(float u,float v,int count,unsigned seed) {
-    const float x=u*count, y=v*count;
-    const int cx=static_cast<int>(std::floor(x)), cy=static_cast<int>(std::floor(y));
-    float d1=100.0f,d2=100.0f, tone=0.5f;
-    for(int j=-2;j<=2;++j)for(int i=-2;i<=2;++i){
-        const int gx=cx+i,gy=cy+j,wx=wrapCell(gx,count),wy=wrapCell(gy,count);
-        const float px=gx+.12f+.76f*valueNoise(wx,wy,seed * 2246822519u);
-        const float py=gy+.12f+.76f*valueNoise(wx,wy,(seed+1) * 2246822519u);
-        const float dx=x-px,dy=y-py,d=dx*dx+dy*dy;
-        if(d<d1){d2=d1;d1=d;tone=valueNoise(wx,wy,(seed+2) * 2246822519u);}
-        else if(d<d2)d2=d;
-    }
-    return {std::sqrt(d2)-std::sqrt(d1),tone,std::sqrt(d1)};
-}
 struct MaterialSample { float r,g,b; };
 MaterialSample grayscale(float s){ return {s,s,s}; }
 MaterialSample materialSample(WallTexture kind,float u,float v,int size,int x,int y) {
@@ -962,70 +920,62 @@ MaterialSample materialSample(WallTexture kind,float u,float v,int size,int x,in
             return grayscale(x<seam||y<seam||x>=size-seam||y>=size-seam?.48f:1.0f);
         }
         case WallTexture::Dirt: {
-            // Parched earth: fine, irregular interlocking cracks and dry
-            // clay plates. Coherent granular detail instead of pixel blocks.
-            const float wx=u+.075f*(fbm(u,v,9,20)-.5f);
-            const float wy=v+.075f*(fbm(u,v,9,65)-.5f);
-            const auto c=cellular(wx,wy,9,102);
-            const float weather=fbm(u,v,7,121);
-            const float grit=noise(u,v,180,18);
-            const float fissure=1.0f-smoothRange(.012f,.047f,c.edge);
-            const float shoulder=1.0f-smoothRange(.04f,.14f,c.edge);
-            const float body=.82f+.22f*weather+.16f*c.tone+.12f*grit;
-            return grayscale(body-.43f*fissure-.07f*shoulder);
+            // Loose soil, not cracked clay. Fine granules with intermittent
+            // tiny stones and broad low-amplitude mineral/organic variation.
+            const float mottling=fbm(u,v,12,121);
+            const float grit=noise(u,v,400,18);
+            const float crumbs=noise(u,v,123,31);
+            const float speck=smoothRange(.76f,.93f,crumbs);
+            const float s=.94f+.30f*(mottling-.5f)+.46f*(grit-.5f)+.24f*(crumbs-.5f)+speck*.13f;
+            return {s*1.02f,s,s*.96f};
         }
         case WallTexture::Stucco: {
-            // Fine plaster: multi-scale clumps, pores and low contrast
-            // mineral variation. All fields are smooth and periodic.
-            const float wx=u+.013f*(fbm(u,v,18,32)-.5f);
-            const float wy=v+.013f*(fbm(u,v,18,51)-.5f);
-            const float patch=fbm(u,v,8,211);
-            const float relief=noise(wx,wy,118,230);
-            const float fine=noise(u,v,260,241);
-            const float pores=1.0f-smoothRange(.16f,.31f,noise(wx,wy,174,251));
-            const float shade=.77f+.48f*patch+.38f*(relief-.5f)+.18f*(fine-.5f)-.12f*pores;
-            return grayscale(shade);
+            const float patch=fbm(u,v,14,211);
+            const float relief=noise(u,v,214,230);
+            const float fine=noise(u,v,470,241);
+            const float pores=1.0f-smoothRange(.10f,.27f,relief);
+            return grayscale(1.02f+.15f*(patch-.5f)+.30f*(relief-.5f)+.25f*(fine-.5f)-.12f*pores);
         }
         case WallTexture::Sand: {
-            // Wind-rippled desert sand; integer harmonics plus periodic phase
-            // warp avoid visible straight repetition or broken ridge ends.
-            const float macro=fbm(u,v,5,311);
-            const float phase=6.2831853f*(3*u+10*v+1.4f*fbm(u,v,4,320));
-            const float ripple=std::sin(phase+.28f*std::sin(phase*2));
-            const float grains=noise(u,v,220,330);
-            const float small=fbm(u,v,40,340);
-            const float darker=smoothRange(.70f,.88f,grains)*.10f;
-            const float shade=.93f+.105f*ripple+.14f*(macro-.5f)+.12f*(small-.5f)-darker;
-            return grayscale(shade);
+            // Flat beach sand, no repeating directional ripple pattern.
+            const float macro=fbm(u,v,11,311);
+            const float grains=noise(u,v,480,330);
+            const float small=noise(u,v,204,340);
+            const float darker=smoothRange(.72f,.95f,grains)*.12f;
+            return grayscale(.99f+.12f*(macro-.5f)+.25f*(small-.5f)+.25f*(grains-.5f)-darker);
         }
         case WallTexture::Snow: {
-            // Packed powder: delicate undulating mounds and a bright, blue
-            // shaded crystalline granular surface.
-            const float macro=fbm(u,v,7,410);
-            const float relief=fbm(u+.022f*macro,v+.022f*macro,25,420);
-            const float grain=noise(u,v,260,430);
-            const float sparkle=smoothRange(.83f,.98f,grain)*.06f;
-            const float shade=.94f+.17f*(macro-.5f)+.14f*(relief-.5f)+.065f*(grain-.5f)+sparkle;
-            return {shade*.985f,shade,shade*1.02f};
+            const float relief=fbm(u,v,20,420);
+            const float grain=noise(u,v,400,430);
+            const float sparkle=smoothRange(.88f,.99f,grain)*.09f;
+            const float s=.97f+.08f*(relief-.5f)+.14f*(grain-.5f)+sparkle;
+            return {s*.99f,s,s*1.015f};
         }
         case WallTexture::Ice: {
-            // Frozen water: blue translucent-looking plates with branching,
-            // snowy white fissures, fine trapped-bubble/frost detail, and
-            // mottled cloudy areas, not a water-surface or snow texture.
-            const float wx=u+.135f*(fbm(u,v,7,510)-.5f);
-            const float wy=v+.135f*(fbm(u,v,7,530)-.5f);
-            const auto c=cellular(wx,wy,6,550);
-            const auto secondary=cellular(wx,wy,14,560);
-            const float clouds=fbm(u,v,9,570);
-            const float micro=fbm(u,v,42,590);
-            const float width=.075f+.22f*clouds;
-            const float primary=(1.0f-smoothRange(.012f,width,c.edge)) * (.5f+.50f*clouds);
-            const float branch=(1.0f-smoothRange(.008f,.055f,secondary.edge))*.37f;
-            const float frost=std::clamp(std::max(primary,branch)+
-                .85f*smoothRange(.38f,.69f,clouds)+.11f*(micro-.5f),0.0f,1.0f);
-            const float body=.77f+.28f*c.tone+.20f*(clouds-.5f)+.13f*(micro-.5f);
-            return {mix(body*.80f,1.68f,frost),mix(body*.91f,1.39f,frost),
-                    mix(body,1.12f,frost)};
+            // Cloudy frozen surface; no cell-shaped plates or white grout.
+            const float cloud=fbm(u,v,11,570);
+            const float fine=fbm(u,v,65,590);
+            const float frost=smoothRange(.44f,.78f,cloud)*.38f;
+            const float s=.88f+.25f*(cloud-.5f)+.14f*(fine-.5f)+frost;
+            return {s*.96f,s,s*1.025f};
+        }
+        case WallTexture::Grass: {
+            const float patch=fbm(u,v,15,712);
+            const float blades=noise(u,v,410,713);
+            const float s=.92f+.33f*(patch-.5f)+.53f*(blades-.5f);
+            return grayscale(s);
+        }
+        case WallTexture::Rock: {
+            const float rock=fbm(u,v,19,801);
+            const float grain=noise(u,v,280,805);
+            const float s=.89f+.75f*(rock-.5f)+.38f*(grain-.5f);
+            return grayscale(s);
+        }
+        case WallTexture::Liquid: {
+            // Neutral low-contrast material detail only, not a wave/foam sim.
+            const float stirred=fbm(u,v,18,901);
+            const float ripple=noise(u,v,64,902);
+            return grayscale(.96f+.10f*(stirred-.5f)+.06f*(ripple-.5f));
         }
         default: return grayscale(1.0f);
     }
@@ -1053,7 +1003,7 @@ int wallTextureResolution(WallTexture kind) {
 std::vector<unsigned char> buildWallTexture(WallTexture kind, int size,
                                             uint32_t baseColour) {
     if (kind == WallTexture::None || static_cast<int>(kind)<0 ||
-        static_cast<int>(kind)>static_cast<int>(WallTexture::Snow) || size<=0 || size>1024) return {};
+        static_cast<int>(kind)>static_cast<int>(WallTexture::Liquid) || size<=0 || size>1024) return {};
     std::vector<unsigned char> out(static_cast<size_t>(size)*size*4,255);
     const float baseR=static_cast<float>(baseColour&255u);
     const float baseG=static_cast<float>((baseColour>>8)&255u);

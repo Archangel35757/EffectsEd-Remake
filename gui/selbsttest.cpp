@@ -998,7 +998,7 @@ public:
         s.push_back(pruefSchritt("Enclosed", [] {
             return app->settings_.roomStyle==0 && app->settings_.drawRoom;
         }));
-        menue(s, Str::MenuView, Str::ViewDrawTerrainSky, Str::EnvTerrain);
+        menue(s, Str::MenuView, Str::ViewDrawTerrainSky);
         s.push_back(pruefSchritt("Terrain clears Draw Room", [] {
             return app->settings_.roomStyle==3 && !app->settings_.drawRoom;
         }));
@@ -3680,6 +3680,8 @@ public:
         s.push_back(warte(2));
         s.push_back(fensterFoto("farbwahl_palette"));
         s.push_back(klickMarke("rgb/start/palette13"));
+        s.push_back(warte(2));
+        s.push_back(klickMarke("rgb/start/colour_ok"));
         s.push_back(warte(2));
         s.push_back(pruefSchritt("Farbfeld Rot (255,0,0) setzt die Startfarbe und schliesst", [] {
             const auto& c = gewaehlt()->rgb.start;

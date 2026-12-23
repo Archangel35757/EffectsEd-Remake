@@ -228,32 +228,9 @@ void App::drawMenuBar() {
         if (ImGui::MenuItem(tr(Str::ViewDrawRoom), nullptr, settings_.roomStyle == 0))
             selectPreviewEnvironment(settings_.drawRoomToggleTarget());
         hint(Str::HintDrawRoom);
-        if (ImGui::BeginMenu(tr(Str::ViewDrawTerrainSky), renderer_ && renderer_->supportsTerrain())) {
-            const bool liquid = environment::liquid(settings_.surface.material);
-            if (ImGui::MenuItem(tr(Str::EnvTerrain), nullptr, settings_.roomStyle == 3 && !liquid)) {
-                if (settings_.roomStyle == 3 && !liquid) selectPreviewEnvironment(1);
-                else {
-                    if (liquid) settings_.surface = {};
-                    selectPreviewEnvironment(3);
-                    terrainLightingDirty_ = true;
-                    geometryDirty_ = true;
-                }
-            }
-            if (ImGui::MenuItem(tr(Str::EnvLiquidSky), nullptr, settings_.roomStyle == 3 && liquid)) {
-                if (settings_.roomStyle == 3 && liquid) selectPreviewEnvironment(1);
-                else {
-                    if (!liquid) {
-                        settings_.surface.material = environment::Material::Water;
-                        settings_.surface.shape = environment::Shape::Ocean;
-                        settings_.surface.motion = environment::Motion::OpenOcean;
-                    }
-                    selectPreviewEnvironment(3);
-                    terrainLightingDirty_ = true;
-                    geometryDirty_ = true;
-                }
-            }
-            ImGui::EndMenu();
-        }
+        if (ImGui::MenuItem(tr(Str::ViewDrawTerrainSky), nullptr, settings_.roomStyle == 3,
+                           renderer_ && renderer_->supportsTerrain()))
+            selectPreviewEnvironment(settings_.terrainToggleTarget());
         ImGui::MenuItem(tr(Str::ViewDrawGrid), nullptr, &settings_.drawGrid);
         hint(Str::HintDrawGrid);
         ImGui::MenuItem(tr(Str::ViewDrawRulers), nullptr, &settings_.drawRulers);
@@ -322,6 +299,7 @@ void App::drawMenuBar() {
             ImGui::EndMenu();
         }
         ImGui::Separator();
+        if (ImGui::MenuItem(tr(Str::TerrainFit))) fitTerrainPending_ = true;
         if (ImGui::MenuItem(tr(Str::ViewResetCamera))) {
             camera_.reset(settings_.worldScale);
         }

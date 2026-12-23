@@ -57,11 +57,6 @@ struct TerrainSettings {
 // excessive subdivisions return an empty mesh, never a truncated mesh.
 constexpr uint32_t kMaxTerrainVertices = 1048576u;
 TerrainMesh buildTerrain(const TerrainSettings& settings);
-// Render-only rectangular apron outside the working surface. Matching UVs,
-// elevation and lit colour at the inner boundary; alpha fades into the sky.
-// Not added to terrain geometry, collision, tessellation, grid or bounds.
-Mesh buildTerrainHorizon(const TerrainSettings& settings, uint32_t litColour);
-
 struct LineSet {
     std::vector<Vertex> vertices;  // paarweise: Anfang, Ende
 };
@@ -114,7 +109,7 @@ struct RoomSize {
 //
 // Ergebnis ist RGBA, `size` × `size` Bildpunkte, nahtlos kachelbar.
 // Keep original persisted material IDs 0-4 unchanged.
-enum class WallTexture { None, Brick, Dirt, Stucco, Tile, Ice, Sand, Snow };
+enum class WallTexture { None, Brick, Dirt, Stucco, Tile, Ice, Sand, Snow, Grass, Rock, Liquid };
 int wallTextureResolution(WallTexture kind);
 // Measurement lattice and material repeat are intentionally independent.
 constexpr float roomMajorGridSize(float worldScale) { return worldScale == 10.0f ? 20.0f : 16.0f; }
@@ -159,7 +154,7 @@ enum class RoomStyle {
     TerrainSky, // native tessellated surface, separate from room mesh
 };
 
-// Full sky sphere with a continuous horizon and baked colour gradient.
+// Sky dome with a black lower hemisphere, with no artificial terrain extension.
 //
 // Ohne Textur, absichtlich. Ein Himmel aus dem Spielordner wäre schöner, aber
 // er hinge am Spielpfad — und die Vorschau soll auch ohne gesetzten Pfad
@@ -236,8 +231,11 @@ struct GridColours { uint32_t minor, major, zero; };
 GridColours roomGridColours(uint32_t surfaceColour);
 GridIntervals outdoorGridIntervals(float major, int base, bool minors,
                                    float pixelsPerUnit, GridIntervals previous = {}, float minimumMinor = 0);
+enum GridFace : unsigned { GridFloor=1, GridCeiling=2, GridNegY=4, GridPosY=8,
+                          GridNegX=16, GridPosX=32, GridAll=63 };
+unsigned visibleGridFaces(const RoomSize& size, const camera::Vec3& eye, bool walls);
 LineSet buildReferenceGrid(const RoomSize& size, GridIntervals intervals,
-                           uint32_t minor, uint32_t major, uint32_t zero, bool walls);
+                           uint32_t minor, uint32_t major, uint32_t zero, bool walls, unsigned faces = GridAll);
 int adaptiveGridLevel(float scale, float pixelsPerUnit, int previous);
 LineSet buildGrid(const RoomSize& size, float worldScale, uint32_t colour,
                   uint32_t majorColour, bool walls = false, int level = 0);

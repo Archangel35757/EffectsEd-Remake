@@ -601,9 +601,7 @@ void App::drawColourDialogs() {
         }
         if (ImGui::BeginPopupModal((std::string(tr(entry.title)) + id).c_str(),
                                    nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-            if (ImGui::ColorPicker3("##picker", entry.value,
-                                    ImGuiColorEditFlags_NoSidePreview |
-                                        ImGuiColorEditFlags_NoSmallPreview)) {
+            if (shared::colorPicker3WithOriginal("##picker", entry.value, colourBackup_)) {
                 *entry.overridden = true;
                 geometryDirty_ = true;
             }
@@ -1269,6 +1267,9 @@ void App::drawSunDialog() {
 void App::drawTerrainDialog() {
     if (showTerrainDialog_) {
         showTerrainDialog_ = false;
+        terrainBackup_ = settings_;
+        terrainDialogOpen_ = true;
+        terrainCameraBackup_ = camera_;
         surfaceDraft_ = settings_.surface;
         terrainDraft_.width = settings_.terrainWidth;
         terrainDraft_.length = settings_.terrainLength;
@@ -1279,23 +1280,41 @@ void App::drawTerrainDialog() {
         for (int k = 0; k < 3; ++k) terrainDraftColour_[k] = settings_.terrainColour[k];
         std::snprintf(terrainDraftMaterial_, sizeof(terrainDraftMaterial_), "%s",
                       settings_.terrainMaterial.c_str());
+        if (!terrainDraftColourOverride_) {
+            const auto c = terrainDraftMaterial_[0] ? 0xFFFFFFFFu :
+                environment::baseColour(surfaceDraft_.material);
+            for (int k=0;k<3;++k) terrainDraftColour_[k]=float((c>>(8*k))&255u)/255.0f;
+        }
         terrainInvalid_ = false;
+        if (renderer_ && renderer_->supportsTerrain()) selectPreviewEnvironment(3);
         ImGui::OpenPopup("###terrain");
     }
     ImGui::SetNextWindowSizeConstraints(ImVec2(550.0f, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
     if (!ImGui::BeginPopupModal(
             (std::string(tr(Str::TerrainProperties)) + "###terrain").c_str(), nullptr,
-            ImGuiWindowFlags_AlwaysAutoResize)) return;
-    using namespace environment;
-    bool isLiquid = liquid(surfaceDraft_.material);
-    int type = isLiquid ? 1 : 0;
-    const char* classes[] = {tr(Str::EnvSolid), tr(Str::EnvLiquid)};
-    if (ImGui::Combo(tr(Str::EnvClass), &type, classes, 2)) {
-        surfaceDraft_.material = type ? Material::Water : Material::Custom;
-        surfaceDraft_.shape = type ? Shape::Ocean : Shape::Terrain;
-        surfaceDraft_.motion = defaultMotion(surfaceDraft_.shape);
-        isLiquid = type != 0;
+            ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (terrainDialogOpen_) closeTerrainDialog(false);
+        return;
     }
+    using namespace environment;
+    const auto resetColour = [&]() {
+        const auto c = terrainDraftMaterial_[0] ? 0xFFFFFFFFu : baseColour(surfaceDraft_.material);
+        for (int k=0;k<3;++k) terrainDraftColour_[k]=float((c>>(8*k))&255u)/255.0f;
+        terrainDraftColourOverride_ = false;
+    };
+    const auto selectPreset = [&](Material material) {
+        surfaceDraft_.material = material;
+        terrainDraftMaterial_[0] = '\0'; // selecting a preset intentionally resets prior override
+        normalize(surfaceDraft_);
+        resetColour();
+    };
+    bool isLiquid = liquid(surfaceDraft_.material);
+    if (ImGui::RadioButton(tr(Str::EnvTerrain), !isLiquid) && isLiquid)
+        selectPreset(Material::Custom);
+    ImGui::SameLine();
+    if (ImGui::RadioButton(tr(Str::EnvLiquidSky), isLiquid) && !isLiquid)
+        selectPreset(Material::Water);
+    isLiquid = liquid(surfaceDraft_.material);
     const Str materialLabels[] = {Str::EnvCustom, Str::TextureDirt, Str::EnvGrass,
         Str::TextureIce, Str::EnvRock, Str::TextureSand, Str::TextureSnow,
         Str::EnvWater, Str::EnvLava, Str::EnvAcid, Str::EnvSludge, Str::EnvSewage};
@@ -1303,7 +1322,7 @@ void App::drawTerrainDialog() {
         for(int i = isLiquid ? int(Material::Water) : 0;
             i <= (isLiquid ? int(Material::Sewage) : int(Material::Snow)); ++i) {
             if (ImGui::Selectable(tr(materialLabels[i]), int(surfaceDraft_.material) == i)) {
-                surfaceDraft_.material = static_cast<Material>(i);
+                selectPreset(static_cast<Material>(i));
             }
         }
         ImGui::EndCombo();
@@ -1328,7 +1347,7 @@ void App::drawTerrainDialog() {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem(tr(Str::EnvAppearance))) {
-            ImGui::InputText(tr(Str::TerrainMaterial), terrainDraftMaterial_, sizeof(terrainDraftMaterial_));
+            if (ImGui::InputText(tr(Str::TerrainMaterial), terrainDraftMaterial_, sizeof(terrainDraftMaterial_))) resetColour();
             if (ImGui::Button(tr(Str::TerrainBrowse))) {
                 terrainPickerResult_.clear();
                 terrainPickerEntries_ = assets_.shaders;
@@ -1342,7 +1361,7 @@ void App::drawTerrainDialog() {
                 showPicker_ = true;
             }
             ImGui::SameLine();
-            if (ImGui::Button(tr(Str::TerrainClearMaterial))) terrainDraftMaterial_[0] = '\0';
+            if (ImGui::Button(tr(Str::TerrainClearMaterial))) { terrainDraftMaterial_[0] = '\0'; resetColour(); }
             // Nested picker opens and draws at the parent modal's popup level.
             if (pickerTarget_ == &terrainPickerResult_) {
                 drawPickerDialog();
@@ -1350,19 +1369,32 @@ void App::drawTerrainDialog() {
                     std::snprintf(terrainDraftMaterial_, sizeof(terrainDraftMaterial_), "%s",
                                   terrainPickerResult_.front().c_str());
                     terrainPickerResult_.clear();
+                    resetColour();
                 }
             }
-            bool automatic = !terrainDraftColourOverride_;
-            if (ImGui::Checkbox(tr(Str::TerrainAutoColour), &automatic))
-                terrainDraftColourOverride_ = !automatic;
-            if (automatic) {
-                const auto colour = terrainDraftMaterial_[0] ? 0xFFFFFFFFu : environment::baseColour(surfaceDraft_.material);
-                for (int k=0;k<3;++k) terrainDraftColour_[k] = float((colour >> (8*k)) & 255u)/255.0f;
+            if (ImGui::ColorEdit3(tr(Str::TerrainColour), terrainDraftColour_,
+                                  ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_Uint8 |
+                                  ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoSmallPreview))
+                terrainDraftColourOverride_ = true;
+            ImGui::SameLine();
+            if (ImGui::ColorButton("##surfaceColourPicker",
+                    ImVec4(terrainDraftColour_[0],terrainDraftColour_[1],terrainDraftColour_[2],1))) {
+                for (int k=0;k<3;++k)
+                    terrainPickerOriginal_[k]=terrainPickerColour_[k]=terrainDraftColour_[k];
+                ImGui::OpenPopup("###surfaceColour");
             }
-            ImGui::BeginDisabled(automatic);
-            ImGui::ColorEdit3(tr(Str::TerrainColour), terrainDraftColour_,
-                              ImGuiColorEditFlags_DisplayRGB | ImGuiColorEditFlags_Uint8);
-            ImGui::EndDisabled();
+            if (ImGui::BeginPopupModal((std::string(tr(Str::TerrainColour))+"###surfaceColour").c_str(),
+                                       nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                shared::colorPicker3WithOriginal("##picker", terrainPickerColour_, terrainPickerOriginal_);
+                if (ImGui::Button(tr(Str::MsgOk))) {
+                    for (int k=0;k<3;++k) terrainDraftColour_[k]=terrainPickerColour_[k];
+                    terrainDraftColourOverride_ = true;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button(tr(Str::MsgCancel))) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem(tr(Str::EnvDynamics))) {
@@ -1411,47 +1443,95 @@ void App::drawTerrainDialog() {
     ImGui::PopTextWrapPos();
     if (!renderer_ || !renderer_->supportsTerrain())
         ImGui::TextUnformatted(tr(Str::TerrainGLOnly));
+    // Apply each valid draft immediately to the editor preview. The backup
+    // retains the original authored state until OK; Cancel restores it.
+    const bool changedGeometry = terrainMesh_.vertices.empty() ||
+        settings_.terrainWidth != terrainDraft_.width ||
+        settings_.terrainLength != terrainDraft_.length ||
+        settings_.terrainElevation != terrainDraft_.elevation ||
+        settings_.terrainSpacing != terrainDraft_.spacing;
+    const bool bounds = std::isfinite(terrainDraft_.width) && std::isfinite(terrainDraft_.length) &&
+        std::isfinite(terrainDraft_.spacing) && std::isfinite(terrainDraft_.elevation) &&
+        terrainDraft_.width > 0 && terrainDraft_.width <= 65536.0f &&
+        terrainDraft_.length > 0 && terrainDraft_.length <= 65536.0f &&
+        terrainDraft_.spacing >= .01f && terrainDraft_.spacing <= 65536.0f &&
+        std::fabs(terrainDraft_.elevation) <= 65536.0f;
+    terrainInvalid_ = !bounds || (bounds &&
+        (std::ceil(double(terrainDraft_.width)/terrainDraft_.spacing)+1) *
+        (std::ceil(double(terrainDraft_.length)/terrainDraft_.spacing)+1) > scene::kMaxTerrainVertices);
+    if (!terrainInvalid_) {
+        if (changedGeometry) {
+            auto mesh = scene::buildTerrain(terrainDraft_);
+            terrainInvalid_ = mesh.vertices.empty();
+            if (!terrainInvalid_) {
+                terrainMesh_ = std::move(mesh);
+                ++terrainRevision_;
+            }
+        }
+        if (!terrainInvalid_) {
+            bool changed = changedGeometry || settings_.surface.material != surfaceDraft_.material ||
+                settings_.surface.shape != surfaceDraft_.shape || settings_.surface.motion != surfaceDraft_.motion ||
+                settings_.surface.seaState != surfaceDraft_.seaState ||
+                settings_.terrainWireframe != terrainDraftWire_ ||
+                settings_.terrainMaterial != terrainDraftMaterial_ ||
+                settings_.terrainColourOverride != terrainDraftColourOverride_;
+            for (int k=0;k<3;++k) changed |= settings_.terrainColour[k] != terrainDraftColour_[k];
+            if (changed) {
+                if (settings_.terrainElevation != terrainDraft_.elevation) previewDirty_ = true;
+                settings_.surface = surfaceDraft_;
+                settings_.terrainWidth = terrainDraft_.width;
+                settings_.terrainLength = terrainDraft_.length;
+                settings_.terrainElevation = terrainDraft_.elevation;
+                settings_.terrainSpacing = terrainDraft_.spacing;
+                settings_.terrainWireframe = terrainDraftWire_;
+                settings_.terrainMaterial = terrainDraftMaterial_;
+                settings_.terrainColourOverride = terrainDraftColourOverride_;
+                for (int k=0;k<3;++k) settings_.terrainColour[k] = terrainDraftColour_[k];
+                geometryDirty_ = true;
+            }
+        }
+    }
     if (terrainInvalid_) ImGui::TextUnformatted(tr(Str::TerrainInvalid));
-    ImGui::BeginDisabled(settings_.roomStyle != 3 || !renderer_ || !renderer_->supportsTerrain());
+    ImGui::BeginDisabled(terrainInvalid_ || settings_.roomStyle != 3 ||
+                         !renderer_ || !renderer_->supportsTerrain());
     if (ImGui::Button(tr(Str::TerrainFit))) fitTerrainPending_ = true;
     ImGui::EndDisabled();
     ImGui::Separator();
+    ImGui::BeginDisabled(terrainInvalid_);
     if (ImGui::Button(tr(Str::MsgOk))) {
-        const bool bounds = terrainDraft_.width <= 65536.0f &&
-            terrainDraft_.length <= 65536.0f && terrainDraft_.spacing >= 0.01f &&
-            terrainDraft_.spacing <= 65536.0f && std::fabs(terrainDraft_.elevation) <= 65536.0f;
-        const auto channel = [](float v) {
-            return static_cast<int>(std::clamp(std::isfinite(v) ? v : 0.0f, 0.0f, 1.0f) * 255.0f + 0.5f);
-        };
-        terrainDraft_.colour = terrainDraftColourOverride_
-            ? scene::rgba(channel(terrainDraftColour_[0]), channel(terrainDraftColour_[1]),
-                          channel(terrainDraftColour_[2]))
-            : (terrainDraftMaterial_[0] ? 0xFFFFFFFFu : environment::baseColour(surfaceDraft_.material));
-        auto mesh = bounds ? scene::buildTerrain(terrainDraft_) : scene::TerrainMesh{};
-        terrainInvalid_ = mesh.vertices.empty();
-        if (!terrainInvalid_) {
-            settings_.surface = surfaceDraft_;
-            settings_.terrainWidth = terrainDraft_.width;
-            settings_.terrainLength = terrainDraft_.length;
-            if (settings_.roomStyle == 3 && settings_.terrainElevation != terrainDraft_.elevation)
-                previewDirty_ = true; // refresh paths at the current playback time
-            settings_.terrainElevation = terrainDraft_.elevation;
-            settings_.terrainSpacing = terrainDraft_.spacing;
-            settings_.terrainWireframe = terrainDraftWire_;
-            settings_.terrainMaterial = terrainDraftMaterial_;
-            settings_.terrainColourOverride = terrainDraftColourOverride_;
-            for (int k = 0; k < 3; ++k)
-                settings_.terrainColour[k] = channel(terrainDraftColour_[k]) / 255.0f;
-            terrainMesh_ = std::move(mesh);
-            ++terrainRevision_;
-            geometryDirty_ = true;
-            fitTerrainPending_ = false;
-            ImGui::CloseCurrentPopup();
-        }
+        closeTerrainDialog(true);
+        ImGui::CloseCurrentPopup();
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button(tr(Str::MsgCancel))) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(tr(Str::MsgCancel))) {
+        closeTerrainDialog(false);
+        ImGui::CloseCurrentPopup();
+    }
     ImGui::EndPopup();
+}
+
+void App::closeTerrainDialog(bool accept) {
+    if (!terrainDialogOpen_) return;
+    terrainDialogOpen_ = false;
+    if (!accept) {
+        settings_.surface = terrainBackup_.surface;
+        settings_.terrainWidth = terrainBackup_.terrainWidth;
+        settings_.terrainLength = terrainBackup_.terrainLength;
+        settings_.terrainElevation = terrainBackup_.terrainElevation;
+        settings_.terrainSpacing = terrainBackup_.terrainSpacing;
+        settings_.terrainWireframe = terrainBackup_.terrainWireframe;
+        settings_.terrainMaterial = terrainBackup_.terrainMaterial;
+        settings_.terrainColourOverride = terrainBackup_.terrainColourOverride;
+        for (int k=0;k<3;++k) settings_.terrainColour[k] = terrainBackup_.terrainColour[k];
+        terrainMesh_ = {};
+        camera_ = terrainCameraBackup_;
+        fitTerrainPending_ = false;
+        geometryDirty_ = terrainLightingDirty_ = gridDirty_ = previewDirty_ = true;
+    }
+    // Keep visibility separate from selection. The preview was temporary
+    // when the environment was initially hidden.
+    selectPreviewEnvironment(terrainBackup_.roomStyle);
 }
 
 void App::drawDriverInfoDialog() {

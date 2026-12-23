@@ -232,7 +232,7 @@ struct Settings {
         drawRoom = roomStyle == 0;
     }
     int drawRoomToggleTarget() const { return roomStyle == 0 ? 1 : 0; }
-    int terrainToggleTarget() const { return roomStyle == 3 ? 1 : 3; }
+    int terrainToggleTarget() const { return roomStyle == 3 ? 2 : 3; }
     environment::Surface surface; // editor-only, not written to .efx
     float terrainWidth = scene::kOutdoorSize;
     float terrainLength = scene::kOutdoorSize;

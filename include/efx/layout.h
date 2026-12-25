@@ -276,7 +276,6 @@ struct Settings {
     bool drawWindZones = true;
     bool drawAirflowVectors = false;
     bool freezeWind = false;
-    bool applyWindToEffects = false; // explicit preview extension, stock SP/MP still ignore the flag
     float windGravity = -800.0f; // preview environmental gravity, not primitive gravity
 
     // Der Windpfeil.

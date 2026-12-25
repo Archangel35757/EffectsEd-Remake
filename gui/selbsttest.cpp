@@ -4027,7 +4027,7 @@ public:
         s.push_back(tu("Save wind settings", [=]{
             *windSettings=app->settings_;*windCamera=app->camera_;
             app->settings_.localWind.clear();app->selectedWindZone_=0;
-            app->settings_.applyWindToEffects=false;app->settings_.drawWindZones=false;
+            app->settings_.drawWindZones=false;
             app->windFieldDirty_=true;
         }));
         menue(s,Str::MenuView,std::string(tr(Str::DialogWind))+"...");
@@ -4071,12 +4071,11 @@ public:
         s.push_back(klick(tr(Str::WindUIGlobal),"###wind"));
         s.push_back(warte(2));
         s.push_back(pruefSchritt("Global tab disables local editing",[]{return !app->editWindZones_;}));
-        s.push_back(klick(tr(Str::WindUIApplyEffects),"###wind"));
         s.push_back(klick(tr(Str::MsgOk),"###wind"));
         s.push_back(warte(3));
         s.push_back(pruefSchritt("OK commits wind settings and closes editor",[]{
             return !app->windDialogOpen_&&!app->editWindZones_&&
-                app->settings_.localWind.size()==2&&app->settings_.applyWindToEffects;
+                app->settings_.localWind.size()==2;
         }));
         menue(s,Str::MenuView,std::string(tr(Str::DialogWind))+"...");
         s.push_back(warteBis("Reopen wind settings",[]{return dialogOffen("###wind");},30));

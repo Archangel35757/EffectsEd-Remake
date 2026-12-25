@@ -948,17 +948,6 @@ void App::drawTab(fields::Tab tab, Primitive& p) {
                 ImGui::SetCursorScreenPos(ImVec2(minX(), ImGui::GetCursorScreenPos().y));
                 changed |= flagBox(tr(Str::MotionRelativeAxis), p.spawnFlags, kSpawnVelIsAbsolute,
                                    true, "velocity/relativ");
-                changed |= flagBox(tr(Str::MotionAffectedByWind), p.spawnFlags, kSpawnAffectedByWind,
-                                   false, "wind/an");
-                ImGui::BeginDisabled((p.spawnFlags & kSpawnAffectedByWind) == 0);
-                changed |= rowRange("wind", tr(Str::MotionPercentage), p.windModifier, kDefaultWind, 0.5f);
-                ImGui::SetCursorScreenPos(ImVec2(minX(), ImGui::GetCursorScreenPos().y));
-                ImGui::TextDisabled("%s", tr(Str::MotionPercentHint));
-                ImGui::EndDisabled();
-                const auto wind=windField_.velocity();
-                ImGui::TextDisabled(tr(Str::WindUIMotionGlobal),wind.x,wind.y,wind.z);
-                ImGui::TextDisabled(settings_.applyWindToEffects?tr(Str::WindUIPreviewOn):tr(Str::WindUIPreviewOff));
-                if(doc().particles.windPreviewLimited())ImGui::TextColored({1,.55f,.25f,1},tr(Str::WindUIPathLimit));
                 frameEnd(open);
             }
             {
@@ -968,6 +957,43 @@ void App::drawTab(fields::Tab tab, Primitive& p) {
                 ImGui::SetCursorScreenPos(ImVec2(minX(), ImGui::GetCursorScreenPos().y));
                 changed |= flagBox(tr(Str::MotionRelativeAxis), p.spawnFlags, kSpawnAccelIsAbsolute,
                                    true, "accel/relativ");
+                frameEnd(open);
+            }
+            {
+                const bool open=frameBegin("windFrame","Wind");
+                changed |= flagBox(tr(Str::MotionAffectedByWind), p.spawnFlags, kSpawnAffectedByWind,
+                                   false, "wind/an");
+                ImGui::BeginDisabled((p.spawnFlags & kSpawnAffectedByWind) == 0);
+                changed |= rowRange("wind", tr(Str::MotionPercentage), p.windModifier, kDefaultWind, 0.5f);
+                ImGui::SetCursorScreenPos(ImVec2(minX(), ImGui::GetCursorScreenPos().y));
+                ImGui::TextDisabled("%s", tr(Str::MotionPercentHint));
+                ImGui::EndDisabled();
+                const auto origin=playback_.originAt(0.0f,scheduleBase_);
+                const wind::Vec point(origin.x,origin.y,origin.z);
+                const float knots=.5924838f/std::max(.001f,settings_.worldScale);
+                float speeds[4]={},maximum=0;
+                wind::Vec local;
+                auto mag=[](const wind::Vec& v){return camera::length({v.x,v.y,v.z});};
+                for(int i=0;i<windField_.count();++i){
+                    const auto& z=windField_.zone(i);
+                    if(z.localZone()){
+                        const auto v=z.velocityAt(point);local.x+=v.x;local.y+=v.y;local.z+=v.z;
+                        // Conservative bound on all enabled zones including overlapping zones.
+                        maximum+=z.mode==wind::LocalCylinder?mag(z.cylinder.flow)*(z.intermittent?z.strengthMax:1):mag(z.current);
+                    }else{
+                        speeds[int(z.mode)]=mag(z.current);
+                        if(z.mode==wind::Constant)maximum+=mag(z.current);
+                        else {const auto& a=z.velocityMin;const auto& b=z.velocityMax;
+                            maximum+=mag({std::max(std::fabs(a.x),std::fabs(b.x)),std::max(std::fabs(a.y),std::fabs(b.y)),std::max(std::fabs(a.z),std::fabs(b.z))});}
+                    }
+                }
+                speeds[3]=mag(local);
+                const char* names[]={tr(Str::WindUIConstant),tr(Str::WindUINormal),tr(Str::WindUIGusting),tr(Str::WindUILocal)};
+                ImGui::TextDisabled("Current wind at effect origin");
+                for(int i=0;i<4;++i)ImGui::TextWrapped("%s: %.1f units/s | %.2f knots",names[i],speeds[i],speeds[i]*knots);
+                ImGui::TextWrapped("Maximum Wind: %.1f units/s | %.2f knots",maximum,maximum*knots);
+                if(ImGui::IsItemHovered())ImGui::SetTooltip("Conservative upper bound of all enabled wind components, not the instantaneous vector sum.");
+                if(doc().particles.windPreviewLimited())ImGui::TextColored({1,.55f,.25f,1},tr(Str::WindUIPathLimit));
                 frameEnd(open);
             }
             changed |= rowRange("gravity", tr(Str::FieldGravity), p.gravity, 0.0f, 10.0f);

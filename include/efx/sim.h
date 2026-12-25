@@ -174,7 +174,7 @@ using WindLookup = std::function<camera::Vec3(float,const camera::Vec3&)>;
 Path buildWindPath(const camera::Vec3& origin,const camera::Vec3& velocity,
                    const camera::Vec3& acceleration,float gravity,float lifeMs,
                    const std::vector<Plane>& planes,float elasticity,bool stopOnFirst,
-                   float spawnMs,const WindLookup& wind,size_t maxSteps=16384);
+                   float spawnMs,const WindLookup& wind,size_t maxSteps=16384,const WindLookup& localWind={});
 
 // Die Lage zu einem Zeitpunkt, über alle Abschnitte hinweg.
 camera::Vec3 positionOnPath(const Path& path, float msSinceSpawn);

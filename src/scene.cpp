@@ -397,18 +397,22 @@ Mesh WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
         const camera::Vec3 q{radius*std::cos(b),radius*std::sin(b),0};
         addQuad(mesh,foot+p,foot+q,top+q,top+p,poleColour,1);
     }
+    // Transport the width direction down the fabric, avoiding flips near vertical tangents.
+    camera::Vec3 widths[n+1]; widths[0]={0,0,-1};
+    for(int j=1;j<=n;++j){
+        const auto tangent=camera::normalise(nodes_[j]-nodes_[j-1]);
+        auto d=widths[j-1]-tangent*camera::dot(widths[j-1],tangent);
+        if(camera::length(d)<1e-4f){
+            const camera::Vec3 ref=std::fabs(tangent.x)<.8f?camera::Vec3{1,0,0}:camera::Vec3{0,1,0};
+            d=ref-tangent*camera::dot(ref,tangent);
+        }
+        widths[j]=camera::normalise(d);
+        if(camera::dot(widths[j],widths[j-1])<0) widths[j]=widths[j]*-1;
+    }
     for(int i=0;i<n;++i) {
         const float w0=10.0f*(1-float(i)/n);
         const float w1=10.0f*(1-float(i+1)/n);
-        auto widthDirection=[&](int j) {
-            if(j==0) return camera::Vec3{0,0,-1};
-            const auto tangent=camera::normalise(nodes_[j]-nodes_[j-1]);
-            const camera::Vec3 down{0,0,-1};
-            auto d=down-tangent*camera::dot(down,tangent);
-            if(camera::length(d)<1e-4f) d={1,0,0};
-            return camera::normalise(d);
-        };
-        const auto down0=widthDirection(i)*w0, down1=widthDirection(i+1)*w1;
+        const auto down0=widths[i]*w0, down1=widths[i+1]*w1;
         addQuad(mesh,nodes_[i],nodes_[i+1],nodes_[i+1]+down1,nodes_[i]+down0,clothColour,1);
     }
     return mesh;
@@ -494,10 +498,11 @@ bool resizeWindZone(wind::Zone& z,int handle,float delta) {
         else *hi[axis]=std::max(*hi[axis]+delta,*lo[axis]+1);
     } else if(z.mode==wind::LocalCylinder&&handle==7) {
         z.cylinder.height=std::clamp(z.cylinder.height+delta,1.0f,65536.0f);
+        z.cylinder.axialEdge=std::min(z.cylinder.axialEdge,z.cylinder.height*.5f);
     } else if(z.mode==wind::LocalCylinder&&handle==8){
         auto& c=z.cylinder;c.radius=std::clamp(c.radius+delta,1.0f,65536.0f);
         c.core=std::clamp(c.core,0.01f,c.radius*.999f);
-        c.hub=std::min(c.hub,c.radius*.999f);c.edge=std::min(c.edge,c.radius);
+        c.hub=std::min(c.hub,c.radius*.999f);c.edge=std::min(c.edge,c.radius);c.axialEdge=std::min(c.axialEdge,c.height*.5f);
     } else return false;
     return true;
 }

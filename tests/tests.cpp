@@ -3029,7 +3029,7 @@ void testCamera() {
     for (int i = 0; i < 500; ++i) cam.dolly(100.0f);
     check(cam.distance() > 0.0f, "Abstand wird nie null oder negativ");
     for (int i = 0; i < 500; ++i) cam.dolly(-100.0f);
-    check(std::fabs(cam.distance() - 1600.0f) < 0.01f, "und hoechstens 100 x Massstab");
+    check(std::fabs(cam.distance() - 8000.0f) < 0.01f, "expanded dolly limit within far plane");
     cam.reset(10.0f);
     const float beforeWheel = cam.distance();
     cam.zoomWheel(1.0f);

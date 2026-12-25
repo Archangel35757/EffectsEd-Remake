@@ -40,7 +40,7 @@ void writeZone(std::ostream& out, const wind::Zone& z) {
     writeVec(out,c.origin); writeVec(out,c.axis); writeVec(out,c.flow);
     out << ' ' << c.radius << ' ' << c.height << ' ' << c.core << ' ' << c.hub << ' ' << c.edge
         << ' ' << int(c.tangential) << ' ' << int(c.axial) << ' ' << int(c.heightProfile)
-        << ' ' << z.strengthMin << ' ' << z.strengthMax;
+        << ' ' << z.strengthMin << ' ' << z.strengthMax << ' ' << c.axialEdge;
 }
 bool readZone(std::istream& in, wind::Zone& z) {
     int mode=0,t=0,a=0,h=0; if (!(in>>mode) || mode<0 || mode>wind::LocalCylinder) return false;
@@ -55,6 +55,8 @@ bool readZone(std::istream& in, wind::Zone& z) {
     if (!in.eof()) {
         if (!(in>>q.strengthMin>>q.strengthMax) || !(q.strengthMin>=0 && q.strengthMin<=q.strengthMax && q.strengthMax<=1)) return false;
     }
+    in >> std::ws;
+    if(!in.eof() && (!(in>>c.axialEdge)||!std::isfinite(c.axialEdge)||c.axialEdge<0)) return false;
     if (!std::isfinite(q.calmChance)||!std::isfinite(q.maxDelta)||!std::isfinite(c.radius)||
         !std::isfinite(c.height)||!std::isfinite(c.core)||!std::isfinite(c.hub)||!std::isfinite(c.edge)) return false;
     if (q.durationMin<1||q.durationMax<q.durationMin||q.calmMin<1||q.calmMax<q.calmMin||
@@ -174,7 +176,7 @@ std::string Settings::toIni() const {
     out << "windSpeed=" << windSpeed << "\n";
     out << "windFlagPos=" << windFlagPos[0] << " " << windFlagPos[1] << " " << windFlagPos[2] << "\n";
     out << "windGravity=" << windGravity << "\n";
-    out << "applyWindToEffects=" << applyWindToEffects << "\n";
+
     out << "drawWindZones=" << drawWindZones << "\ndrawAirflowVectors=" << drawAirflowVectors << "\nfreezeWind=" << freezeWind << "\n";
     for (int i=0;i<3;++i) { out << "globalWind=" << i << ' ' << windEnabled[i] << ' '; writeZone(out,globalWind[i]); out << '\n'; }
     for (const auto& item:localWind) {
@@ -312,7 +314,7 @@ Settings Settings::fromIni(const std::string& text) {
             parts >> s.windFlagPos[2];
         }
         else if (key == "windGravity") s.windGravity=toFloat();
-        else if (key == "applyWindToEffects") s.applyWindToEffects=toBool();
+        else if (key == "applyWindToEffects") { /* obsolete: segment flag now owns wind */ }
         else if (key == "drawWindZones") s.drawWindZones=toBool();
         else if (key == "drawAirflowVectors") s.drawAirflowVectors=toBool();
         else if (key == "freezeWind") s.freezeWind=toBool();

@@ -750,7 +750,7 @@ void App::updateFlagDrag(float width, float height) {
 void App::updateWindZoneDrag(float width,float height) {
     auto& zones=settings_.localWind;
     const auto finish=[&](){
-        if(windDragChanged_&&settings_.applyWindToEffects)previewDirty_=true;
+        if(windDragChanged_)previewDirty_=true;
         windDragChanged_=false;windDragZone_=windDragHandle_=-1;windDragRotate_=false;
     };
     if(!editWindZones_||!settings_.drawWindZones||zones.empty()) {finish();return;}
@@ -835,7 +835,7 @@ void App::updateWindZoneDrag(float width,float height) {
         else{move(z.minimum);move(z.maximum);}
     } else if(!scene::resizeWindZone(z,windDragHandle_,delta))return;
     zones[windDragZone_].zone=z;windFieldDirty_=true;windDragChanged_=true;
-    if(settings_.applyWindToEffects)previewDirty_=true;
+    previewDirty_=true;
     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 }
 

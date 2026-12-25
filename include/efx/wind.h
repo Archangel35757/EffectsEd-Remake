@@ -17,7 +17,7 @@ enum HeightProfile { FullHeight, EndFade, BothEnds };
 
 struct Cylinder {
     Vec origin, axis; // base center; axis need not be normalized
-    float radius, height, core, hub, edge;
+    float radius, height, core, hub, edge, axialEdge;
     Vec flow; // tangential, radial (positive outward), axial
     TangentialProfile tangential;
     AxialProfile axial;
@@ -97,6 +97,7 @@ public:
     Forecast();
     void reset(const Field& field,unsigned rngState);
     Vec velocity(double seconds,const Vec* position=0);
+    bool hasLocal() const;
     bool staticUniform() const { return uniform_; }
     bool empty() const { return initial_.count()==0; }
     bool limited() const { return limited_; }

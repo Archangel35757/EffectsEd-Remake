@@ -1,5 +1,6 @@
 #include "efx/wind.h"
 #include <cmath>
+#include <algorithm>
 #include <cassert>
 
 namespace efx { namespace wind {
@@ -31,7 +32,7 @@ int SeededRandom::integer(int lo,int hi) {
 }
 float SeededRandom::real(float lo,float hi) { return lo+(hi-lo)*chance(); }
 Cylinder::Cylinder() : axis(0,0,1), radius(100), height(150), core(20), hub(10),
-    edge(10), flow(500,-100,200), tangential(Rankine), axial(Uniform),
+    edge(10), axialEdge(0), flow(500,-100,200), tangential(Rankine), axial(Uniform),
     heightProfile(FullHeight) {}
 Vec Cylinder::velocity(const Vec& point) const {
     const float axisLength=std::sqrt(dot(axis,axis));
@@ -52,14 +53,14 @@ Vec Cylinder::velocity(const Vec& point) const {
     if (heightProfile==BothEnds) heightWeight=smooth(2*h/height)*smooth(2*(height-h)/height);
     float rotation=tangential==SolidBody?u:(r<=c?r/c:c/r);
     if (tangential==Rankine && r>c) rotation*=1-smooth((r-c)/(radius-c));
-    else rotation*=wall;
-    const float radial=smooth(r/c)*wall;
+
+    const float radial=smooth(r/c);
     float axialWeight=1;
-    if (axial==Wall) axialWeight=wall;
+    if (axial==Wall) axialWeight=smooth((1-u)*4);
     if (axial==Center) axialWeight=1-smooth(u);
     if (axial==Hub) {
         const float hubRadius=hub>0 && hub<radius?hub:0;
-        axialWeight=wall*(hubRadius>0?smooth(r/hubRadius):1);
+        axialWeight=hubRadius>0?smooth(r/hubRadius):1;
     }
     Vec v=scaled(a,flow.z*axialWeight);
     if (r>1e-6f) {
@@ -67,7 +68,9 @@ Vec Cylinder::velocity(const Vec& point) const {
         v=addVec(v,scaled(er,flow.y*radial));
         v=addVec(v,scaled(cross(a,er),flow.x*rotation));
     }
-    return scaled(v,heightWeight);
+    const float capWidth=std::min(std::max(axialEdge,0.0f),height*0.5f);
+    const float caps=capWidth>0?smooth(std::min(h,height-h)/capWidth):1;
+    return scaled(v,heightWeight*wall*caps);
 }
 Zone::Zone(Mode m) : mode(m), remaining(0), durationMin(1000),
     durationMax(m==Gusting?3000:2000), calmMin(m==Gusting?2000:1000),
@@ -192,6 +195,10 @@ void Forecast::append() {
         frame.state[i]=z.mode==LocalCylinder?Vec(z.strength,0,0):z.current;
     }
     frames_.push_back(frame);
+}
+bool Forecast::hasLocal() const {
+    for(int i=0;i<initial_.count();++i) if(initial_.zone(i).localZone()) return true;
+    return false;
 }
 Vec Forecast::velocity(double seconds,const Vec* position) {
     if(!dynamic_)return initial_.velocity(position);

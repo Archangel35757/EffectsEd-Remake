@@ -47,13 +47,14 @@ int main() {
     settings.windFlagPos[2]=18;settings.windGravity=-400;
     settings.windEnabled[2]=true;
     efx::layout::Settings::LocalWind item;item.name="Fan duct";item.zone=Zone::cylindrical(c);
-    item.zone.strengthMin=0.35f;item.zone.strengthMax=0.85f;
+    item.zone.cylinder.axialEdge=12;item.zone.strengthMin=0.35f;item.zone.strengthMax=0.85f;
     settings.localWind.push_back(item);
     auto restored=efx::layout::Settings::fromIni(settings.toIni());
     near(restored.windFlagPos[2],18,"probe elevation roundtrip");near(restored.windGravity,-400,"gravity roundtrip");
     if(restored.localWind.size()!=1||restored.localWind[0].name!="Fan duct"||!restored.windEnabled[2])++failures;
     else {
         near(restored.localWind[0].zone.cylinder.flow.z,800,"duct flow roundtrip");
+        near(restored.localWind[0].zone.cylinder.axialEdge,12,"axial blend roundtrip");
         near(restored.localWind[0].zone.strengthMin,0.35f,"minimum strength roundtrip");
         near(restored.localWind[0].zone.strengthMax,0.85f,"maximum strength roundtrip");
     }
@@ -127,6 +128,18 @@ int main() {
     auto changing=[](float ms,const efx::camera::Vec3&){return efx::camera::Vec3{ms<500?100.0f:0.0f,0,0};};
     path=efx::sim::buildWindPath({0,0,0},{0,0,0},{0,0,0},0,1000,{},0,false,0,changing);
     near(efx::sim::positionOnPath(path,1000).x,50,"wind changes during life");
+    // Local velocity must continue beyond a hard AABB or axial cap.
+    const auto noGlobal=[](float,const efx::camera::Vec3&){return efx::camera::Vec3{};};
+    const auto localBox=[](float,const efx::camera::Vec3& q){return q.x<50?efx::camera::Vec3{200,0,0}:efx::camera::Vec3{};};
+    auto localPath=efx::sim::buildWindPath({0,0,0},{},{},0,1000,{},0,false,0,noGlobal,16384,localBox);
+    if(!(efx::sim::positionOnPath(localPath,1000).x>100)) {std::fprintf(stderr,"Local particle stuck at box boundary\n");++failures;}
+    Cylinder tubeTest;tubeTest.flow=Vec(0,0,200);tubeTest.height=50;tubeTest.edge=10;tubeTest.axialEdge=10;
+    near(tubeTest.velocity(Vec(0,0,5)).z,100,"axial cap blend");
+    near(tubeTest.velocity(Vec(95,0,25)).z,100,"uniform axial radial blend");
+    near(tubeTest.velocity(Vec(0,0,50)).z,0,"cap zero");
+    auto localTube=[&](float,const efx::camera::Vec3& q){const auto w=tubeTest.velocity(Vec(q.x,q.y,q.z));return efx::camera::Vec3{w.x,w.y,w.z};};
+    localPath=efx::sim::buildWindPath({0,0,20},{},{},0,1000,{},0,false,0,noGlobal,16384,localTube);
+    if(!(efx::sim::positionOnPath(localPath,1000).z>80)) {std::fprintf(stderr,"Local particle stuck at cylinder cap\n");++failures;}
     const auto planes=efx::sim::roomPlanes(50,50,-100,100);
     path=efx::sim::buildWindPath({0,0,0},{0,0,0},{0,0,0},0,1000,planes,0,true,0,lookup);
     if(!path.killed)++failures;

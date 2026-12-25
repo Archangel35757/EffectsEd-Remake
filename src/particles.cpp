@@ -963,11 +963,18 @@ void System::playInto(const Effect& effect, sim::Random& random,
             const bool stopOnFirst=(flags&kFlagKillOnImpact)!=0;
             const float lifeMs=item.deathMs-item.spawnMs;
             if(advect) {
-                const auto lookup=[&](float time,const camera::Vec3& pos){
-                    const wind::Vec point(pos.x,pos.y,pos.z);
-                    const auto v=wind::advection(wind::Vec(),windForecast_.velocity(time/1000.0,&point),true,windPct);
+                const auto lookup=[&](float time,const camera::Vec3&){
+                    const auto v=wind::advection(wind::Vec(),windForecast_.velocity(time/1000.0),true,windPct);
                     return std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z)
                         ?camera::Vec3{v.x,v.y,v.z}:camera::Vec3{};
+                };
+                sim::WindLookup local;
+                if(windForecast_.hasLocal()) local=[&](float time,const camera::Vec3& pos){
+                    const wind::Vec point(pos.x,pos.y,pos.z);
+                    const auto all=windForecast_.velocity(time/1000.0,&point);
+                    const auto global=windForecast_.velocity(time/1000.0);
+                    const float k=windPct*0.01f;
+                    return camera::Vec3{(all.x-global.x)*k,(all.y-global.y)*k,(all.z-global.z)*k};
                 };
                 constexpr size_t budget=500000;
                 if(!physics&&windForecast_.staticUniform()) {
@@ -977,7 +984,7 @@ void System::playInto(const Effect& effect, sim::Random& random,
                 } else if(windPathSegments_<budget) {
                     item.path=sim::buildWindPath(item.origin,item.velocity,item.acceleration,item.gravity,
                         lifeMs,activePlanes,elasticity,stopOnFirst,item.spawnMs,lookup,
-                        std::min<size_t>(16384,budget-windPathSegments_));
+                        std::min<size_t>(16384,budget-windPathSegments_),local);
                     item.windPath=!item.path.windLimited;
                     if(item.windPath)windPathSegments_+=item.path.segments.size();
                     else {windLimited_=true;item.path=sim::Path{};}

@@ -369,11 +369,13 @@ Path buildPath(const camera::Vec3& origin, const camera::Vec3& velocity,
 Path buildWindPath(const camera::Vec3& origin,const camera::Vec3& velocity,
                    const camera::Vec3& acceleration,float gravity,float lifeMs,
                    const std::vector<Plane>& planes,float elasticity,bool stopOnFirst,
-                   float spawnMs,const WindLookup& wind,size_t maxSteps) {
+                   float spawnMs,const WindLookup& wind,size_t maxSteps,const WindLookup& localWind) {
     if(!wind)return buildPath(origin,velocity,acceleration,gravity,lifeMs,planes,elasticity,stopOnFirst);
     Path path;
     camera::Vec3 pos=origin, intrinsic=velocity, accel=acceleration;
     accel.z+=gravity;
+    // Preserve the legacy global advection contract; local motion has its own state.
+    camera::Vec3 localDrift=localWind?localWind(spawnMs,origin):camera::Vec3{};
     double clock=0;
     size_t steps=0;
     int bounces=0;
@@ -386,14 +388,19 @@ Path buildWindPath(const camera::Vec3& origin,const camera::Vec3& velocity,
         // Midpoint advection is stable for smooth fields and follows spatial
         // changes along the trajectory rather than sampling only at spawn.
         const auto first=wind(spawnMs+t,pos);
-        const auto middle=pos+(intrinsic+first)*(dt*0.5f)+accel*(dt*dt*0.125f);
+        const auto middle=pos+(intrinsic+first+localDrift)*(dt*0.5f)+accel*(dt*dt*0.125f);
         const auto drift=wind(spawnMs+t+dt*500.0f,middle);
-        const auto total=intrinsic+drift;
+        // First-order aerodynamic response: no instantaneous velocity loss at a zone edge.
+        // 0.35 s coupling, 1 s ambient drag when local airflow is absent.
+        const auto target=localWind?localWind(spawnMs+t+dt*500.0f,middle):camera::Vec3{};
+        const float tau=camera::length(target)>1e-5f?0.35f:1.0f;
+        const auto newDrift=target+(localDrift-target)*std::exp(-dt/tau);
+        const auto total=intrinsic+drift+(localDrift+newDrift)*0.5f;
         const auto next=pos+total*dt+accel*(0.5f*dt*dt);
         const Hit hit=planes.empty()?Hit{}:trace(pos,next,planes);
         if(!hit.hit) {
             path.segments.push_back({t,pos,total,accel,0});
-            pos=next;intrinsic=intrinsic+accel*dt;clock+=dt*1000.0;
+            pos=next;intrinsic=intrinsic+accel*dt;localDrift=newDrift;clock+=dt*1000.0;
             continue;
         }
         const float hitDt=dt*hit.fraction;
@@ -412,6 +419,7 @@ Path buildWindPath(const camera::Vec3& origin,const camera::Vec3& velocity,
         pos=hit.point+hit.normal*0.03f;
         // Reflect the actual world velocity, then remove the advection term
         // to retain an intrinsic velocity for subsequent integration.
+        localDrift={};
         intrinsic=reflected-wind(spawnMs+hitMs,pos);
         if((hit.normal.z>0&&reflected.z<4)||++bounces>=32) {
             path.settledMs=hitMs;
@@ -420,7 +428,7 @@ Path buildWindPath(const camera::Vec3& origin,const camera::Vec3& velocity,
         }
         clock=std::max(static_cast<double>(hitMs),clock+0.001);
     }
-    path.segments.push_back({lifeMs,pos,intrinsic+wind(spawnMs+lifeMs,pos),accel,0});
+    path.segments.push_back({lifeMs,pos,intrinsic+wind(spawnMs+lifeMs,pos)+localDrift,accel,0});
     return path;
 }
 

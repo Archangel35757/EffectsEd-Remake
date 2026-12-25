@@ -293,7 +293,7 @@ void App::startPlayback(bool keepSounds) {
                         settings_.preRoll && !scheduleActive_,
                     playback_.originAt(0.0f, scheduleBase_),
                     // Die Modelle der Emitter mit `useModel`.
-                    modelLoader(),settings_.applyWindToEffects?&windField_:nullptr,windRandom_.state());
+                    modelLoader(),&windField_,windRandom_.state());
     // Die Bilder des Effekts anfordern, bevor das erste Bild steht. Ohne das
     // sah der erste Durchlauf falsch aus und erst der zweite richtig.
     prefetchTextures(doc().effect);

@@ -180,14 +180,15 @@ void Orbit::orbit(float dx, float dy) {
 
 void Orbit::dolly(float dy) {
     // Wie im Original (Mauscode @0x403817, Disassembly 2.10.2026): je
-    // Bildpunkt 0.04 x Massstab Einheiten, LINEAR, und nach OBEN ziehen faehrt
-    // ZURUECK (tz += (y - ref) * 0.04 * scale), begrenzt auf 100 x Massstab.
+    // Bildpunkt 0.04 x Massstab Einheiten, im Nahbereich linear; nach OBEN ziehen faehrt
+    // ZURUECK; expanded preview range beyond the legacy 100 x scale limit.
     //
     // Vorher: verhaeltnismaessig (Faktor e^(dy/100)) und andersherum — nach
     // oben ziehen fuhr heran. Beim Herauszoomen fuehlte sich das "nicht
     // richtig" an, und es war auch nicht richtig.
-    distance_ -= dy * 0.04f * worldScale_;
-    distance_ = clampf(distance_, 0.1f * worldScale_, 100.0f * worldScale_);
+    const float speed=std::max(0.04f*worldScale_,distance_*0.0004f);
+    const float limit=std::max(8000.0f,distance_); // keep within the existing 10,000-unit far plane
+    distance_ = clampf(distance_-dy*speed,0.1f*worldScale_,limit);
 }
 
 // Das Rad gibt es im Original nicht (es schreibt nur "zDelta = %d" ins

@@ -1362,75 +1362,75 @@ void App::drawPickerDialog() {
 
 void App::drawSunDialog() {
     static layout::Settings before;
-    if (showSunDialog_) {
-        before=settings_;
-        ImGui::OpenPopup("###sun");
-        showSunDialog_ = false;
+    if(showSunDialog_) {before=settings_; ImGui::OpenPopup("###sun"); showSunDialog_=false;}
+    if(!ImGui::BeginPopupModal((std::string(tr(Str::DialogSun))+"###sun").c_str(),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) return;
+    bool changed=false;
+    auto slider=[&](const char* label,float& value,float lo,float hi,const char* format,float step,const char* tip) {
+        ImGui::SetNextItemWidth(250);
+        changed|=shared::sliderFloatFinite(label,&value,lo,hi,format,0,step);
+        if(ImGui::IsItemHovered()) ImGui::SetTooltip("%s",tip);
+    };
+    auto bodyPage=[&](int index,bool moon) {
+        auto& b=settings_.celestial[index];
+        if(ImGui::Checkbox(moon?"Moonlight":"Sunlight",&b.enabled)) {b.hidden=!b.enabled;changed=true;}
+        if(ImGui::IsItemHovered()) ImGui::SetTooltip("Enable this body's illumination and appearance.");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!b.enabled);
+        changed|=ImGui::Checkbox(moon?"Hide moon":"Hide sun",&b.hidden);
+        if(ImGui::IsItemHovered()) ImGui::SetTooltip("Hide the disc and its glow. Illumination and eclipse geometry remain active.");
+        ImGui::EndDisabled();
+        slider(tr(Str::SunElevation),b.elevation,-30,90,"%.1f°",0.5f,"Angle above the world horizon; negative angles set below it.");
+        slider(tr(Str::SunAzimuth),b.compass,-180,180,"%.1f°",1,"Compass direction; retained even at the zenith.");
+        slider("Size",b.size,0.1f,45,"%.2f°",0.1f,"Apparent angular diameter, in degrees.");
+        slider("Brightness",b.brightness,0,4,"%.2f",0.05f,"Intensity of the disc, its light and reflections.");
+        ImGui::SetNextItemWidth(250);
+        changed|=ImGui::ColorEdit3("Color",b.colour,ImGuiColorEditFlags_NoAlpha);
+        slider("Glow",b.glow,0,2,"%.2f",0.05f,"Strength of the diffuse halo around the body.");
+        slider("Gaussian Blur",b.blur,0,1,"%.2f",0.01f,"Gaussian edge softness relative to the radius; continuous per-pixel falloff.");
+        if(moon) {
+            slider("Phase",b.phase,0,360,"%.0f°",1,"0/360 new, 90 first quarter, 180 full, 270 last quarter.");
+            ImGui::Text("Illuminated: %.0f%%",100*scene::moonIlluminatedFraction(b.phase));
+        }
+        const auto visibility=scene::celestialVisibility(settings_.celestial);
+        ImGui::Text("Unobscured disc: %.1f%%",visibility[index]*100);
+        ImGui::Dummy(ImVec2(425,1));
+    };
+    if(shared::beginSheetBar("celestial")) {
+        if(ImGui::BeginTabItem("Suns")) {
+            shared::beginSheetPage();
+            if(shared::beginSheetBar("sunBodies")) {
+                if(ImGui::BeginTabItem("Sun 1")) {shared::beginSheetPage();bodyPage(1,false);shared::endSheetPage();ImGui::EndTabItem();}
+                if(ImGui::BeginTabItem("Sun 2")) {shared::beginSheetPage();bodyPage(0,false);shared::endSheetPage();ImGui::EndTabItem();}
+                shared::endSheetBar();
+            }
+            shared::endSheetPage();ImGui::EndTabItem();
+        }
+        if(ImGui::BeginTabItem("Sky")) {
+            shared::beginSheetPage();
+            slider(tr(Str::SunAmbient),settings_.sunAmbient,0,1,"%.2f",0.01f,"Shared base illumination, applied once regardless of the number of lights.");
+            ImGui::TextWrapped("Sky brightness transitions through twilight as the suns set.");
+            ImGui::Dummy(ImVec2(425,1));shared::endSheetPage();ImGui::EndTabItem();
+        }
+        if(ImGui::BeginTabItem("Moons")) {
+            shared::beginSheetPage();
+            if(shared::beginSheetBar("moonBodies")) {
+                const char* names[]={"Moon 1","Moon 2","Moon 3"};
+                for(int i=0;i<3;++i) if(ImGui::BeginTabItem(names[i])) {
+                    shared::beginSheetPage();bodyPage(4-i,true);shared::endSheetPage();ImGui::EndTabItem();
+                }
+                shared::endSheetBar();
+            }
+            shared::endSheetPage();ImGui::EndTabItem();
+        }
+        shared::endSheetBar();
     }
-    if (!ImGui::BeginPopupModal(
-            (std::string(tr(Str::DialogSun)) + "###sun").c_str(), nullptr,
-            ImGuiWindowFlags_AlwaysAutoResize)) {
-        return;
-    }
-
-    ImGui::SeparatorText(tr(Str::DialogSun));
-    if (ImGui::Checkbox(tr(Str::SunEnabled), &settings_.sunEnabled)) {
-        geometryDirty_ = true;
-    }
-    ImGui::BeginDisabled(!settings_.sunEnabled);
-
-    // Hoehe und Himmelsrichtung statt dreier Zahlen.
-    //
-    // Ein Richtungsvektor ist genau, aber niemand denkt in Vektoren, wenn er
-    // die Sonne tiefer stellen will. Zwei Winkel treffen die Vorstellung —
-    // und ein Vektor, den man aus Winkeln baut, ist immer normiert.
-    camera::Vec3 direction{settings_.sunDirection[0], settings_.sunDirection[1],
-                           settings_.sunDirection[2]};
-    direction = camera::normalise(direction);
-    float elevation = std::asin(direction.z) * 180.0f / 3.14159265f;
-    float azimuth = std::atan2(direction.y, direction.x) * 180.0f / 3.14159265f;
-
-    bool changed = false;
-    ImGui::SetNextItemWidth(240.0f);
-    changed |= shared::sliderFloatFinite(tr(Str::SunElevation), &elevation, 1.0f, 89.0f,
-                                  "%.0f\u00B0",0,1.0f);
-    ImGui::SetNextItemWidth(240.0f);
-    changed |= shared::sliderFloatFinite(tr(Str::SunAzimuth), &azimuth, -180.0f, 180.0f,
-                                  "%.0f\u00B0",0,1.0f);
-    if (changed) {
-        const float e = elevation * 3.14159265f / 180.0f;
-        const float a = azimuth * 3.14159265f / 180.0f;
-        settings_.sunDirection[0] = std::cos(e) * std::cos(a);
-        settings_.sunDirection[1] = std::cos(e) * std::sin(a);
-        settings_.sunDirection[2] = std::sin(e);
-        geometryDirty_ = true;
-    }
-
-    ImGui::SetNextItemWidth(240.0f);
-    if (shared::sliderFloatFinite(tr(Str::SunAmbient), &settings_.sunAmbient, 0.0f, 1.0f,
-                           "%.2f",0,0.01f,0.1f)) {
-        geometryDirty_ = true;
-    }
-    if (ImGui::Checkbox(tr(Str::SunDisc), &settings_.drawSunDisc)) {
-        geometryDirty_ = true;
-    }
-    ImGui::EndDisabled();
-
+    if(changed) {for(auto& b:settings_.celestial) scene::normalizeCelestial(b);terrainLightingDirty_=true;}
     ImGui::Separator();
-    ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + 380.0f);
-    ImGui::TextDisabled("%s", tr(Str::SunNote));
-    ImGui::PopTextWrapPos();
-
-    ImGui::Separator();
-    if (ImGui::Button(tr(Str::MsgOk), ImVec2(120, 0))) ImGui::CloseCurrentPopup();
+    if(ImGui::Button(tr(Str::MsgOk),ImVec2(120,0))) ImGui::CloseCurrentPopup();
     ImGui::SameLine();
-    if (ImGui::Button(tr(Str::MsgCancel), ImVec2(120,0))) {
-        settings_.sunEnabled=before.sunEnabled;
-        settings_.drawSunDisc=before.drawSunDisc;
-        settings_.sunAmbient=before.sunAmbient;
-        for(int i=0;i<3;++i) settings_.sunDirection[i]=before.sunDirection[i];
-        geometryDirty_=true;
-        ImGui::CloseCurrentPopup();
+    if(ImGui::Button(tr(Str::MsgCancel),ImVec2(120,0))) {
+        settings_.celestial=before.celestial;settings_.sunAmbient=before.sunAmbient;
+        terrainLightingDirty_=true;ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
 }

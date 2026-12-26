@@ -256,7 +256,8 @@ struct Settings {
     bool sunEnabled = true;
     float sunDirection[3] = {0.4f, -0.3f, 0.85f};
     float sunAmbient = 0.35f;   // Grundhelligkeit abgewandter Flächen
-    bool drawSunDisc = true;
+    bool drawSunDisc = true; // legacy scene migration
+    scene::CelestialBodies celestial = scene::defaultCelestialBodies();
 
     // Wo die Windfahne steht, in Weltkoordinaten auf dem Boden.
     //

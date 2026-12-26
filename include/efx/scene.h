@@ -147,6 +147,23 @@ uint32_t wallColourOf(WallTexture kind);
 // eine Explosion, die im Spiel unter freiem Himmel steht, sieht in einem
 // engen Kasten falsch aus, weil die Wände sie beschneiden und die Beleuchtung
 // nicht stimmt.
+// Fixed back-to-front order: Sun 2, Sun 1, Moon 3, Moon 2, Moon 1.
+struct CelestialBody {
+    bool enabled = false, hidden = true;
+    float elevation = 60, compass = 0, size = 4.4f;
+    float brightness = 1, glow = 0.65f, blur = 0.12f;
+    float colour[3] = {1, 0.98f, 0.94f};
+    float phase = 180;
+};
+using CelestialBodies = std::array<CelestialBody, 5>;
+CelestialBodies defaultCelestialBodies();
+camera::Vec3 celestialDirection(const CelestialBody& body);
+void normalizeCelestial(CelestialBody& body);
+float moonIlluminatedFraction(float phase);
+std::array<float,5> celestialVisibility(const CelestialBodies& bodies);
+bool applyCelestialLighting(TerrainMesh& mesh, uint32_t baseColour,
+    const CelestialBodies& bodies, const std::array<float,5>& visibility, float ambient, uint8_t alpha);
+
 enum class RoomStyle {
     Enclosed,  // Boden, vier Wände, Decke
     OpenSky,   // persisted name: Floor Only, no sky or sun

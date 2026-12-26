@@ -571,6 +571,12 @@ public:
         uploadPixelConstants();
     }
 
+    void setCelestial(const CelestialState* state,int mode) override {
+        pixelConstants_.celestialMode=mode;
+        if(state) pixelConstants_.celestial=*state;
+        uploadPixelConstants();
+    }
+
     void drawTriangles(const Vertex* vertices, int vertexCount,
                        const unsigned short* indices, int indexCount,
                        TextureId texture) override {
@@ -841,6 +847,7 @@ private:
         applyDepthState();
         pixelConstants_.alphaTest = 0;
         pixelConstants_.lightCount = 0;
+        pixelConstants_.celestialMode = 0;
         uploadPixelConstants();
         ID3D11Buffer* buffer = pixelConstantBuffer_.Get();
         context_->PSSetConstantBuffers(1, 1, &buffer);
@@ -863,8 +870,9 @@ private:
         return
             "cbuffer Constants : register(b0) { float4x4 mvp; };\n"
             "cbuffer PixelConstants : register(b1) {\n"
-            "    int alphaTest; int lightCount; int pad0; int pad1;\n"
-            "    float4 lightPos[16]; float4 lightColour[16]; };\n"
+            "    int alphaTest; int lightCount; int uCelestialMode; int pad1;\n"
+            "    float4 lightPos[16]; float4 lightColour[16];\n"
+            "float4 uCelestialDir[5]; float4 uCelestialColour[5]; float4 uCelestialParams[5]; float4 uCelestialExtra[5]; float4 uCelestialSky[3]; };\n"
             "struct VSIn  { float3 pos : POSITION; float2 uv : TEXCOORD0;"
             "               float4 col : COLOR0; };\n"
             "struct VSOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0;"
@@ -879,8 +887,75 @@ private:
             "}\n"
             "Texture2D tex : register(t0);\n"
             "SamplerState smp : register(s0);\n"
+            "float3 celestialSky(float3 ray) {\n"
+            "    if(ray.z < 0.0) return ((float3)0.0);\n"
+            "    float day=0.0;\n"
+            "    for(int i=0;i<2;++i) {\n"
+            "        if(uCelestialParams[i].w>0.5)\n"
+            "            day=max(day,smoothstep(-0.30901699,0.10452846,uCelestialDir[i].z)*min(1.0,uCelestialColour[i].w));\n"
+            "    }\n"
+            "    float3 sky=lerp(uCelestialSky[0].rgb,uCelestialSky[1].rgb,pow(clamp(ray.z,0.0,1.0),0.45));\n"
+            "    float3 outColor=sky*(0.035+0.965*day);\n"
+            "    // Each layer adds its atmospheric halo, then its opaque physical disc.\n"
+            "    // Angular distance, not screen-space texture coordinates, defines the glow.\n"
+            "    for(int i=0;i<5;++i) {\n"
+            "        if(uCelestialExtra[i].x<0.5) continue;\n"
+            "        float3 direction=uCelestialDir[i].xyz;\n"
+            "        float radius=uCelestialDir[i].w;\n"
+            "        float angle=acos(clamp(dot(ray,direction),-1.0,1.0));\n"
+            "        float strength=uCelestialColour[i].w;\n"
+            "        float3 tint=uCelestialColour[i].rgb;\n"
+            "        float blur=max(0.00001,radius*uCelestialParams[i].y);\n"
+            "        float aa=max(0.00008,0.5*fwidth(angle));\n"
+            "        // A continuous Gaussian halo, wider than the edge blur.\n"
+            "        float width=max(0.012,radius*(2.0+3.0*uCelestialParams[i].y));\n"
+            "        float halo=exp(-0.5*(angle/width)*(angle/width));\n"
+            "        float twilight=(i<2)?0.22*smoothstep(-0.30901699,0.0,direction.z):0.0;\n"
+            "        float haloEnergy=max(uCelestialExtra[i].y,twilight)*uCelestialExtra[i].z;\n"
+            "        // At a total eclipse do not keep an artificial daylight-strength halo.\n"
+            "        if(direction.z>=0.0) haloEnergy=uCelestialExtra[i].y*uCelestialExtra[i].z;\n"
+            "        outColor+=tint*strength*uCelestialParams[i].x*halo*haloEnergy;\n"
+            "        float coverage=1.0-smoothstep(radius-aa,radius+aa,angle);\n"
+            "        float outside=max(0.0,angle-radius);\n"
+            "        float soft=exp(-0.5*(outside/blur)*(outside/blur));\n"
+            "        if(i<2) {\n"
+            "            // Keep the bright core, while letting the Gaussian shoulder blend smoothly.\n"
+            "            outColor+=tint*strength*soft*(1.0-coverage)*max(0.0,uCelestialParams[i].y)*2.5*uCelestialExtra[i].y;\n"
+            "            outColor=lerp(outColor,tint*strength*3.0,coverage);\n"
+            "        } else {\n"
+            "            float3 right=normalize(cross(abs(direction.z)>0.999?float3(0.0,1.0,0.0):float3(0.0,0.0,1.0),direction));\n"
+            "            float3 up=cross(direction,right);\n"
+            "            float x=dot(ray,right)/sin(radius), y=dot(ray,up)/sin(radius);\n"
+            "            float z=sqrt(max(0.0,1.0-x*x-y*y));\n"
+            "            float phase=uCelestialParams[i].z;\n"
+            "            float incidence=x*sin(phase)-z*cos(phase);\n"
+            "            float lit=clamp(incidence*6.0,0.0,1.0);\n"
+            "            // Procedural low-frequency lunar albedo, not a square bitmap.\n"
+            "            float detail=0.78+0.12*sin(x*11.7+y*5.3)*sin(y*15.1-x*2.7)+0.10*sin(x*24.0-y*13.0)*sin(x*8.0+y*19.0);\n"
+            "            float3 disc=tint*(0.012+lit*detail*strength*4.0);\n"
+            "            outColor+=tint*strength*soft*(1.0-coverage)*uCelestialParams[i].y*uCelestialExtra[i].z;\n"
+            "            outColor=lerp(outColor,disc,coverage);\n"
+            "        }\n"
+            "    }\n"
+            "    return pow(max(outColor,((float3)0.0)),((float3)0.45454545));\n"
+            "}\n"
+            "float3 celestialWater(float3 world,float3 base) {\n"
+            "    float3 n=normalize(cross(ddx(world),ddy(world)));\n"
+            "    if(n.z<0.0) n=-n;\n"
+            "    float3 reflected=reflect(-normalize(uCelestialSky[2].xyz-world),n);\n"
+            "    float3 value=pow(max(base,((float3)0.0)),((float3)2.2));\n"
+            "    for(int i=0;i<5;++i) {\n"
+            "        if(uCelestialParams[i].w<0.5) continue;\n"
+            "        float d=max(0.0,dot(reflected,uCelestialDir[i].xyz));\n"
+            "        float spec=pow(d,48.0);\n"
+            "        value+=uCelestialColour[i].rgb*uCelestialColour[i].w*uCelestialExtra[i].y*uCelestialExtra[i].z*spec*0.8;\n"
+            "    }\n"
+            "    return pow(max(value,((float3)0.0)),((float3)0.45454545));\n"
+            "}\n"
             "float4 PSMain(VSOut input) : SV_Target {\n"
+            "    if(uCelestialMode==1) return float4(celestialSky(normalize(input.world)),1.0);\n"
             "    float4 c = input.col * tex.Sample(smp, input.uv);\n"
+            "    if(uCelestialMode==2) c.rgb=celestialWater(input.world,c.rgb);\n"
             "    if (alphaTest == 1 && c.a <= 0.0) discard;\n"
             "    if (alphaTest == 2 && c.a >= 0.5) discard;\n"
             "    if (alphaTest == 3 && c.a < 0.5) discard;\n"
@@ -1188,10 +1263,11 @@ private:
     struct PixelConstants {
         int alphaTest = 0;
         int lightCount = 0;
-        int pad0 = 0;
+        int celestialMode = 0;
         int pad1 = 0;
         float lightPos[kMaxLights][4]{};
         float lightColour[kMaxLights][4]{};
+        CelestialState celestial;
     };
     static_assert(sizeof(PixelConstants) % 16 == 0, "cbuffer muss ein Vielfaches von 16 Byte sein");
     PixelConstants pixelConstants_;

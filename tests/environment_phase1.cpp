@@ -50,5 +50,32 @@ int main() {
     check(!project::readScene("not a scene\neffect=a.efx\n",loaded),"reject non scene");
     check(!project::readScene("EFXSCN\neffect=a.efxscn\n",loaded),"reject recursive scene");
     check(!project::readScene("EFXSCN\neffect=a.efx\neffect=b.efx\n",loaded),"reject ambiguous reference");
+    auto bodies=efx::scene::defaultCelestialBodies();
+    check(bodies[1].enabled&&!bodies[1].hidden&&!bodies[0].enabled&&!bodies[4].enabled,"celestial defaults");
+    for(float angle:{0.f,90.f,180.f,270.f,360.f})
+        check(std::abs(efx::scene::moonIlluminatedFraction(angle)-(.5f-.5f*std::cos(angle*0.0174532925f)))<.0001f,"moon phase");
+    bodies[1].elevation=90;bodies[1].compass=123;bodies[1].size=4;
+    check(std::abs(efx::scene::celestialDirection(bodies[1]).z-1)<.0001f,"zenith accepted");
+    bodies[4]=bodies[1];bodies[4].phase=0;
+    auto visibility=efx::scene::celestialVisibility(bodies);
+    check(visibility[1]<.001f&&visibility[4]>.999f,"total solar eclipse by new moon");
+    bodies[4].enabled=false;bodies[1].elevation=0;
+    visibility=efx::scene::celestialVisibility(bodies);
+    check(std::abs(visibility[1]-.5f)<.03f,"half-sun at horizon");
+    bodies[1].elevation=-5;
+    check(efx::scene::celestialVisibility(bodies)[1]==0,"sun below horizon");
+    bodies[1].elevation=45;bodies[0]=bodies[1];
+    check(efx::scene::celestialVisibility(bodies)[0]==0,"Sun 1 eclipses Sun 2");
+    bodies[0].enabled=false;
+    bodies[4]=bodies[1];bodies[4].phase=180;bodies[4].size=1;
+    check(efx::scene::celestialVisibility(bodies)[1]>.9f&&efx::scene::celestialVisibility(bodies)[1]<.99f,"partial eclipse");
+    bodies[4].compass=-50;bodies[4].phase=270;bodies[4].hidden=true;
+    scene.environment.celestial=bodies;
+    check(project::readScene(project::writeScene(scene),loaded),"celestial scene round trip");
+    check(loaded.environment.celestial[4].enabled&&loaded.environment.celestial[4].hidden&&loaded.environment.celestial[4].phase==270&&loaded.environment.celestial[4].compass==-50,"moon properties persisted");
+    auto legacy=layout::Settings::fromIni("sunEnabled=0\ndrawSunDisc=1\nsunDirection=0 0 1\n");
+    check(!legacy.celestial[1].enabled&&legacy.celestial[1].hidden&&legacy.celestial[1].elevation==90,"old sun migration");
+    legacy.celestial=bodies;legacy.resetScene();
+    check(legacy.celestial[1].enabled&&!legacy.celestial[4].enabled,"reset celestial defaults");
     return failures?1:0;
 }

@@ -631,6 +631,98 @@ LineSet buildWindFlag(const camera::Vec3& baseDirection, float lengthUnits,
     return lines;
 }
 
+CelestialBodies defaultCelestialBodies() {
+    CelestialBodies result{};
+    result[1].enabled = true; result[1].hidden = false;
+    result[1].elevation = 59.5f; result[1].compass = -36.87f;
+    result[0].compass = 35; result[0].brightness = 0.7f;
+    for (int i=2; i<5; ++i) {
+        auto& b=result[i];
+        b.elevation=25.0f + 12.0f*(i-2); b.compass=80.0f+30.0f*(i-2);
+        b.size=3.5f; b.brightness=0.12f; b.glow=0.15f; b.blur=0.025f;
+        b.colour[0]=0.86f; b.colour[1]=0.91f; b.colour[2]=1.0f;
+    }
+    return result;
+}
+constexpr float celestialRadians=0.0174532925199433f;
+camera::Vec3 celestialDirection(const CelestialBody& b) {
+    const float e=b.elevation*celestialRadians, a=b.compass*celestialRadians;
+    return {std::cos(e)*std::cos(a),std::cos(e)*std::sin(a),std::sin(e)};
+}
+void normalizeCelestial(CelestialBody& b) {
+    auto fix=[](float& x,float lo,float hi,float fallback) {
+        x=std::isfinite(x)?std::clamp(x,lo,hi):fallback;
+    };
+    fix(b.elevation,-30,90,60); fix(b.compass,-180,180,0);
+    fix(b.size,0.1f,45,4.4f); fix(b.brightness,0,4,1);
+    fix(b.glow,0,2,0.65f); fix(b.blur,0,1,0.12f); fix(b.phase,0,360,180);
+    for(auto& x:b.colour) fix(x,0,1,1);
+    if(!b.enabled) b.hidden=true;
+}
+float moonIlluminatedFraction(float phase) {return 0.5f*(1-std::cos(phase*celestialRadians));}
+std::array<float,5> celestialVisibility(const CelestialBodies& bodies) {
+    std::array<float,5> result{}, cosRadius{};
+    std::array<camera::Vec3,5> dirs{};
+    for(int i=0;i<5;++i) {
+        dirs[i]=celestialDirection(bodies[i]);
+        cosRadius[i]=std::cos(bodies[i].size*0.5f*celestialRadians);
+    }
+    for(int i=0;i<5;++i) {
+        if(!bodies[i].enabled) continue;
+        const auto d=dirs[i];
+        const float radius=bodies[i].size*0.5f*celestialRadians;
+        if(bodies[i].elevation<=-bodies[i].size*0.5f) continue;
+        bool overlaps=bodies[i].elevation<bodies[i].size*0.5f;
+        for(int j=i+1;j<5;++j)
+            if(bodies[j].enabled && camera::dot(d,dirs[j])>=std::cos(radius+bodies[j].size*0.5f*celestialRadians)) overlaps=true;
+        if(!overlaps) {result[i]=1;continue;}
+        const auto right=camera::normalise(camera::cross(std::fabs(d.z)>0.99f?camera::Vec3{0,1,0}:camera::Vec3{0,0,1},d));
+        const auto up=camera::cross(d,right);
+        int total=0, visible=0;
+        // Uniform projected-disc integration; union of all foreground occluders.
+        constexpr int n=40;
+        for(int y=0;y<n;++y) for(int x=0;x<n;++x) {
+            const float u=2*(x+0.5f)/n-1, v=2*(y+0.5f)/n-1;
+            if(u*u+v*v>1) continue;
+            ++total;
+            const float r=std::sin(radius);
+            const auto ray=d*std::sqrt(1-r*r*(u*u+v*v))+right*(u*r)+up*(v*r);
+            if(ray.z<0) continue;
+            bool blocked=false;
+            for(int j=i+1;j<5;++j) if(bodies[j].enabled && camera::dot(ray,dirs[j])>=cosRadius[j]) {blocked=true;break;}
+            if(!blocked) ++visible;
+        }
+        result[i]=float(visible)/float(total);
+    }
+    return result;
+}
+bool applyCelestialLighting(TerrainMesh& mesh, uint32_t baseColour,
+    const CelestialBodies& bodies,const std::array<float,5>& visibility,float ambient,uint8_t alpha) {
+    std::array<camera::Vec3,5> dirs{};
+    float energy[5][3]{};
+    for(int i=0;i<5;++i) {
+        dirs[i]=celestialDirection(bodies[i]);
+        const float amount=bodies[i].enabled?bodies[i].brightness*visibility[i]*(i>=2?moonIlluminatedFraction(bodies[i].phase):1):0;
+        for(int k=0;k<3;++k) energy[i][k]=amount*std::pow(bodies[i].colour[k],2.2f);
+    }
+    bool changed=false;
+    for(auto& v:mesh.vertices) {
+        const camera::Vec3 normal={v.normal[0],v.normal[1],v.normal[2]};
+        float light[3]={ambient,ambient,ambient};
+        for(int i=0;i<5;++i) {
+            const float lambert=std::max(0.0f,camera::dot(normal,dirs[i]));
+            for(int k=0;k<3;++k) light[k]+=energy[i][k]*lambert*(1-ambient);
+        }
+        uint32_t col=uint32_t(alpha)<<24;
+        for(int k=0;k<3;++k) {
+            float base=float((baseColour>>(8*k))&255)/255;
+            col|=uint32_t(std::clamp(base*std::pow(std::max(0.0f,light[k]),1/2.2f),0.0f,1.0f)*255+0.5f)<<(8*k);
+        }
+        if(v.colour!=col) {v.colour=col;changed=true;}
+    }
+    return changed;
+}
+
 float sunLambert(const camera::Vec3& normal, const camera::Vec3& sunDirection,
                  float ambient) {
     const camera::Vec3 toSun = camera::normalise(sunDirection);

@@ -14,7 +14,7 @@ bool sceneKey(const std::string& key) {
         "squareOutdoorDefaults","terrainWidth","terrainLength","terrainElevation","terrainSpacing",
         "terrainWireframe","terrainMaterial","terrainColourOverride","terrainColour",
         "surfaceMaterial","surfaceShape","surfaceMotion","seaState",
-        "sunEnabled","sunDirection","sunAmbient","drawSunDisc",
+        "sunEnabled","sunDirection","sunAmbient","drawSunDisc","celestialBody",
         "windFlagPos","windGravity","applyWindToEffects","drawWindZones","drawAirflowVectors",
         "freezeWind","globalWind","localWind","orientation"
     };

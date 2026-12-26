@@ -218,17 +218,26 @@ std::string Settings::toIni() const {
     for (const auto& path : recentFiles) {
         out << "recentFile=" << path << "\n";
     }
-    out << "sunEnabled=" << (sunEnabled ? 1 : 0) << "\n";
-    out << "sunDirection=" << sunDirection[0] << " " << sunDirection[1] << " "
-        << sunDirection[2] << "\n";
+    const auto legacySun=scene::celestialDirection(celestial[1]);
+    out << "sunEnabled=" << (celestial[1].enabled ? 1 : 0) << "\n";
+    out << "sunDirection=" << legacySun.x << " " << legacySun.y << " "
+        << legacySun.z << "\n";
     out << "sunAmbient=" << sunAmbient << "\n";
-    out << "drawSunDisc=" << (drawSunDisc ? 1 : 0) << "\n";
+    out << "drawSunDisc=" << (!celestial[1].hidden ? 1 : 0) << "\n";
+    for (size_t i=0;i<celestial.size();++i) {
+        const auto& b=celestial[i];
+        out << "celestialBody=" << i << ' ' << b.enabled << ' ' << b.hidden << ' '
+            << b.elevation << ' ' << b.compass << ' ' << b.size << ' ' << b.brightness << ' '
+            << b.glow << ' ' << b.blur << ' ' << b.colour[0] << ' ' << b.colour[1] << ' '
+            << b.colour[2] << ' ' << b.phase << "\n";
+    }
     return out.str();
 }
 
 Settings Settings::fromIni(const std::string& text) {
     Settings s;
     bool sawPlaybackMode = false;
+    bool sawCelestial = false;
     bool independentRoomGrid = false;
     bool sawRoomStyle = false, sawDrawRoom = false;
     bool squareOutdoorDefaults = false;
@@ -373,6 +382,17 @@ Settings Settings::fromIni(const std::string& text) {
                 s.recentFiles.push_back(value);
             }
         }
+        else if (key == "celestialBody") {
+            std::istringstream parts(value);
+            int i, enabled, hidden;
+            scene::CelestialBody b;
+            if (parts >> i >> enabled >> hidden >> b.elevation >> b.compass >> b.size
+                >> b.brightness >> b.glow >> b.blur >> b.colour[0] >> b.colour[1] >> b.colour[2] >> b.phase
+                && i>=0 && i<5) {
+                b.enabled=enabled!=0; b.hidden=hidden!=0;
+                scene::normalizeCelestial(b); s.celestial[i]=b; sawCelestial=true;
+            }
+        }
         else if (key == "sunEnabled") s.sunEnabled = toBool();
         else if (key == "sunAmbient") s.sunAmbient = toFloat();
         else if (key == "drawSunDisc") s.drawSunDisc = toBool();
@@ -459,6 +479,14 @@ Settings Settings::fromIni(const std::string& text) {
         s.sunDirection[2] = 1.0f;
     }
 
+    if(!sawCelestial) {
+        const auto d=camera::normalise({s.sunDirection[0],s.sunDirection[1],s.sunDirection[2]});
+        auto& b=s.celestial[1];
+        b.enabled=s.sunEnabled; b.hidden=!s.drawSunDisc || !b.enabled;
+        b.elevation=std::asin(std::clamp(d.z,-1.0f,1.0f))*57.2957795f;
+        b.compass=std::atan2(d.y,d.x)*57.2957795f;
+        scene::normalizeCelestial(b);
+    }
     return s;
 }
 

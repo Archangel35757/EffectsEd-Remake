@@ -329,6 +329,7 @@ public:
         setBlend(Blend::Opaque);
         setAlphaTest(0);
         setLights(nullptr, 0);
+        setCelestial(nullptr,0);
     }
 
     void beginViewportPreserving() override {
@@ -352,6 +353,7 @@ public:
         setBlend(Blend::Opaque);
         setAlphaTest(0);
         setLights(nullptr, 0);
+        setCelestial(nullptr,0);
     }
 
     void clearViewportRect(float r, float g, float b, float a) override {
@@ -468,6 +470,16 @@ public:
             gl::Uniform4fv(lightPosLocation_, count, positions);
             gl::Uniform4fv(lightColourLocation_, count, colours);
         }
+    }
+
+    void setCelestial(const CelestialState* s, int mode) override {
+        gl::Uniform1i(celestialModeLocation_,mode);
+        if(!s || mode==0) return;
+        gl::Uniform4fv(celestialLocations_[0],5,&s->direction[0][0]);
+        gl::Uniform4fv(celestialLocations_[1],5,&s->colour[0][0]);
+        gl::Uniform4fv(celestialLocations_[2],5,&s->params[0][0]);
+        gl::Uniform4fv(celestialLocations_[3],5,&s->extra[0][0]);
+        gl::Uniform4fv(celestialLocations_[4],3,&s->sky[0][0]);
     }
 
     void setCulling(Cull mode) override {
@@ -760,6 +772,9 @@ private:
         lightCountLocation_ = gl::GetUniformLocation(program_, "uLightCount");
         lightPosLocation_ = gl::GetUniformLocation(program_, "uLightPos");
         lightColourLocation_ = gl::GetUniformLocation(program_, "uLightColour");
+        celestialModeLocation_=gl::GetUniformLocation(program_,"uCelestialMode");
+        const char* names[]={"uCelestialDir","uCelestialColour","uCelestialParams","uCelestialExtra","uCelestialSky"};
+        for(int i=0;i<5;++i) celestialLocations_[i]=gl::GetUniformLocation(program_,names[i]);
         if (old && old != candidate && old != builtinProgram_) gl::DeleteProgram(old);
     }
 
@@ -855,8 +870,81 @@ private:
             "uniform vec4 uLightPos[16];\n"
             "uniform vec4 uLightColour[16];\n"
             "out vec4 fragColor;\n"
+            "uniform int uCelestialMode;\n"
+            "uniform vec4 uCelestialDir[5];\n"
+            "uniform vec4 uCelestialColour[5];\n"
+            "uniform vec4 uCelestialParams[5];\n"
+            "uniform vec4 uCelestialExtra[5];\n"
+            "uniform vec4 uCelestialSky[3];\n"
+            "vec3 celestialSky(vec3 ray) {\n"
+            "    if(ray.z < 0.0) return vec3(0.0);\n"
+            "    float day=0.0;\n"
+            "    for(int i=0;i<2;++i) {\n"
+            "        if(uCelestialParams[i].w>0.5)\n"
+            "            day=max(day,smoothstep(-0.30901699,0.10452846,uCelestialDir[i].z)*min(1.0,uCelestialColour[i].w));\n"
+            "    }\n"
+            "    vec3 sky=mix(uCelestialSky[0].rgb,uCelestialSky[1].rgb,pow(clamp(ray.z,0.0,1.0),0.45));\n"
+            "    vec3 outColor=sky*(0.035+0.965*day);\n"
+            "    // Each layer adds its atmospheric halo, then its opaque physical disc.\n"
+            "    // Angular distance, not screen-space texture coordinates, defines the glow.\n"
+            "    for(int i=0;i<5;++i) {\n"
+            "        if(uCelestialExtra[i].x<0.5) continue;\n"
+            "        vec3 direction=uCelestialDir[i].xyz;\n"
+            "        float radius=uCelestialDir[i].w;\n"
+            "        float angle=acos(clamp(dot(ray,direction),-1.0,1.0));\n"
+            "        float strength=uCelestialColour[i].w;\n"
+            "        vec3 tint=uCelestialColour[i].rgb;\n"
+            "        float blur=max(0.00001,radius*uCelestialParams[i].y);\n"
+            "        float aa=max(0.00008,0.5*fwidth(angle));\n"
+            "        // A continuous Gaussian halo, wider than the edge blur.\n"
+            "        float width=max(0.012,radius*(2.0+3.0*uCelestialParams[i].y));\n"
+            "        float halo=exp(-0.5*(angle/width)*(angle/width));\n"
+            "        float twilight=(i<2)?0.22*smoothstep(-0.30901699,0.0,direction.z):0.0;\n"
+            "        float haloEnergy=max(uCelestialExtra[i].y,twilight)*uCelestialExtra[i].z;\n"
+            "        // At a total eclipse do not keep an artificial daylight-strength halo.\n"
+            "        if(direction.z>=0.0) haloEnergy=uCelestialExtra[i].y*uCelestialExtra[i].z;\n"
+            "        outColor+=tint*strength*uCelestialParams[i].x*halo*haloEnergy;\n"
+            "        float coverage=1.0-smoothstep(radius-aa,radius+aa,angle);\n"
+            "        float outside=max(0.0,angle-radius);\n"
+            "        float soft=exp(-0.5*(outside/blur)*(outside/blur));\n"
+            "        if(i<2) {\n"
+            "            // Keep the bright core, while letting the Gaussian shoulder blend smoothly.\n"
+            "            outColor+=tint*strength*soft*(1.0-coverage)*max(0.0,uCelestialParams[i].y)*2.5*uCelestialExtra[i].y;\n"
+            "            outColor=mix(outColor,tint*strength*3.0,coverage);\n"
+            "        } else {\n"
+            "            vec3 right=normalize(cross(abs(direction.z)>0.999?vec3(0.0,1.0,0.0):vec3(0.0,0.0,1.0),direction));\n"
+            "            vec3 up=cross(direction,right);\n"
+            "            float x=dot(ray,right)/sin(radius), y=dot(ray,up)/sin(radius);\n"
+            "            float z=sqrt(max(0.0,1.0-x*x-y*y));\n"
+            "            float phase=uCelestialParams[i].z;\n"
+            "            float incidence=x*sin(phase)-z*cos(phase);\n"
+            "            float lit=clamp(incidence*6.0,0.0,1.0);\n"
+            "            // Procedural low-frequency lunar albedo, not a square bitmap.\n"
+            "            float detail=0.78+0.12*sin(x*11.7+y*5.3)*sin(y*15.1-x*2.7)+0.10*sin(x*24.0-y*13.0)*sin(x*8.0+y*19.0);\n"
+            "            vec3 disc=tint*(0.012+lit*detail*strength*4.0);\n"
+            "            outColor+=tint*strength*soft*(1.0-coverage)*uCelestialParams[i].y*uCelestialExtra[i].z;\n"
+            "            outColor=mix(outColor,disc,coverage);\n"
+            "        }\n"
+            "    }\n"
+            "    return pow(max(outColor,vec3(0.0)),vec3(0.45454545));\n"
+            "}\n"
+            "vec3 celestialWater(vec3 world,vec3 base) {\n"
+            "    vec3 n=normalize(cross(dFdx(world),dFdy(world)));\n"
+            "    if(n.z<0.0) n=-n;\n"
+            "    vec3 reflected=reflect(-normalize(uCelestialSky[2].xyz-world),n);\n"
+            "    vec3 value=pow(max(base,vec3(0.0)),vec3(2.2));\n"
+            "    for(int i=0;i<5;++i) {\n"
+            "        if(uCelestialParams[i].w<0.5) continue;\n"
+            "        float d=max(0.0,dot(reflected,uCelestialDir[i].xyz));\n"
+            "        float spec=pow(d,48.0);\n"
+            "        value+=uCelestialColour[i].rgb*uCelestialColour[i].w*uCelestialExtra[i].y*uCelestialExtra[i].z*spec*0.8;\n"
+            "    }\n"
+            "    return pow(max(value,vec3(0.0)),vec3(0.45454545));\n"
+            "}\n"
             "void main() {\n"
+            "    if(uCelestialMode==1) {fragColor=vec4(celestialSky(normalize(vWorld)),1.0);return;}\n"
             "    vec4 c = vCol * texture(uTexture, vUV);\n"
+            "    if(uCelestialMode==2) c.rgb=celestialWater(vWorld,c.rgb);\n"
             "    if (uAlphaTest == 1 && c.a <= 0.0) discard;\n"
             "    if (uAlphaTest == 2 && c.a >= 0.5) discard;\n"
             "    if (uAlphaTest == 3 && c.a < 0.5) discard;\n"
@@ -963,6 +1051,7 @@ private:
     GLint lightCountLocation_ = -1;
     GLint lightPosLocation_ = -1;
     GLint lightColourLocation_ = -1;
+    GLint celestialModeLocation_=-1, celestialLocations_[5]={-1,-1,-1,-1,-1};
     GLuint whiteTexture_ = 0;
 };
 

@@ -263,8 +263,6 @@ void App::rebuildGeometry() {
         wallColourOverridden_
             ? theme::Color{wallColour_[0], wallColour_[1], wallColour_[2], 1.0f}
             : (textured ? theme::Color{1.0f, 1.0f, 1.0f, 1.0f} : p.roomWall);
-    const camera::Vec3 sun{settings_.sunDirection[0], settings_.sunDirection[1],
-                          settings_.sunDirection[2]};
     auto style = static_cast<scene::RoomStyle>(settings_.roomStyle);
     if (style == scene::RoomStyle::TerrainSky && (!renderer_ || !renderer_->supportsTerrain()))
         style = scene::RoomStyle::OpenSky;
@@ -299,12 +297,9 @@ void App::rebuildGeometry() {
     // aber deutlich vor der fernen Ebene — sonst wird die Kuppel weggeklippt.
     if (style == scene::RoomStyle::TerrainSky) {
         const float radius = 250.0f * worldScale;
-        skyMesh_ = scene::buildSky(radius, sun, packColour(p.skyHorizon),
+        skyMesh_ = scene::buildSky(radius, {}, packColour(p.skyHorizon),
                                    packColour(p.skyZenith), packColour(p.sunGlow));
-        sunMesh_ = settings_.drawSunDisc && settings_.sunEnabled
-                       ? scene::buildSunDisc(sun, radius, radius * 0.038f,
-                                             scene::rgba(255, 255, 247))
-                       : scene::Mesh{};
+        sunMesh_ = scene::Mesh{}; // celestial discs now rendered analytically on sky dome
     } else {
         skyMesh_ = scene::Mesh{};
         sunMesh_ = scene::Mesh{};
@@ -1146,7 +1141,27 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     // Terrain sky uses the same rotation as the scene but no translation.
     // Keep the legacy room/ground camera and sky path unchanged.
     const bool terrainSky = settings_.roomStyle == 3 && renderer->supportsTerrain();
+    const auto celestialVisibility = terrainSky ? scene::celestialVisibility(settings_.celestial) : std::array<float,5>{};
+    render::CelestialState celestial;
     if (terrainSky) {
+        for(int i=0;i<5;++i) {
+            const auto& b=settings_.celestial[i];
+            const auto d=scene::celestialDirection(b);
+            celestial.direction[i][0]=d.x; celestial.direction[i][1]=d.y; celestial.direction[i][2]=d.z;
+            celestial.direction[i][3]=b.size*0.00872664626f;
+            for(int k=0;k<3;++k) celestial.colour[i][k]=std::pow(b.colour[k],2.2f);
+            celestial.colour[i][3]=b.brightness;
+            celestial.params[i][0]=b.glow; celestial.params[i][1]=b.blur;
+            celestial.params[i][2]=b.phase*0.01745329252f; celestial.params[i][3]=b.enabled?1.f:0.f;
+            celestial.extra[i][0]=b.enabled && !b.hidden?1.f:0.f;
+            celestial.extra[i][1]=celestialVisibility[i];
+            celestial.extra[i][2]=i>=2?scene::moonIlluminatedFraction(b.phase):1.f;
+        }
+        const auto eye=camera_.position();
+        const float horizon[]={palette.skyHorizon.r,palette.skyHorizon.g,palette.skyHorizon.b};
+        const float zenith[]={palette.skyZenith.r,palette.skyZenith.g,palette.skyZenith.b};
+        for(int k=0;k<3;++k) {celestial.sky[0][k]=std::pow(horizon[k],2.2f); celestial.sky[1][k]=std::pow(zenith[k],2.2f);}
+        celestial.sky[2][0]=eye.x; celestial.sky[2][1]=eye.y; celestial.sky[2][2]=eye.z;
         auto skyView = view;
         skyView[12] = skyView[13] = skyView[14] = 0.0f;
         renderer->setCamera(skyView.data(), proj.data());
@@ -1160,63 +1175,13 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
         renderer->setCulling(render::Cull::BackFaces);
         renderer->setFill(render::Fill::Solid);
         renderer->setDepthWrite(false);
+        renderer->setCelestial(&celestial,1);
         renderer->drawTriangles(
             reinterpret_cast<const render::Vertex*>(skyMesh_.vertices.data()),
             static_cast<int>(skyMesh_.vertices.size()), skyMesh_.indices.data(),
             static_cast<int>(skyMesh_.indices.size()), render::kNoTexture);
+        renderer->setCelestial(nullptr,0);
     }
-    if (!overdraw && !sunMesh_.vertices.empty()) {
-        // Rebuild the existing concentric rings in the camera plane. A
-        // tangent disc on the sky sphere stretches under off-axis projection.
-        // Keep its projected centre, on-axis angular size and ring colours.
-        auto sunView = view;
-        if (terrainSky) sunView[12] = sunView[13] = sunView[14] = 0.0f;
-        const auto& c = sunMesh_.vertices.front();
-        const float x = c.pos[0], y = c.pos[1], z = c.pos[2];
-        const float cx = sunView[0]*x + sunView[4]*y + sunView[8]*z + sunView[12];
-        const float cy = sunView[1]*x + sunView[5]*y + sunView[9]*z + sunView[13];
-        const float cz = sunView[2]*x + sunView[6]*y + sunView[10]*z + sunView[14];
-        const float distance = std::sqrt(cx*cx + cy*cy + cz*cz);
-        const float skyDistance = std::sqrt(x*x + y*y + z*z);
-        if (cz < -0.001f && distance > 0.001f && skyDistance > 0.001f && z >= 0.0f) {
-            auto disc = sunMesh_;
-            const float elevation = std::asin(std::clamp(z / skyDistance, -1.0f, 1.0f));
-            const float t = std::clamp(elevation / 0.261799388f, 0.0f, 1.0f);
-            const float flatten = 0.82f + 0.18f*t*t*(3.0f-2.0f*t);
-            // Orient the flattening along projected world vertical, including
-            // camera roll. At the zenith flattening is unity.
-            float ux = sunView[8] - cx/cz*sunView[10];
-            float uy = sunView[9] - cy/cz*sunView[10];
-            const float ul = std::sqrt(ux*ux + uy*uy);
-            if (ul > 0.00001f) { ux /= ul; uy /= ul; }
-            else { ux = 0.0f; uy = 1.0f; }
-            const float factor = -cz / distance;
-            disc.vertices[0].pos[0] = cx;
-            disc.vertices[0].pos[1] = cy;
-            disc.vertices[0].pos[2] = cz;
-            for (size_t i = 1; i < disc.vertices.size(); ++i) {
-                auto& v = disc.vertices[i];
-                const float dx = v.pos[0]-x, dy = v.pos[1]-y, dz = v.pos[2]-z;
-                const float radius = std::sqrt(dx*dx+dy*dy+dz*dz)*factor;
-                const float angle = 6.28318530718f * float((i-1)%64) / 64.0f;
-                const float h = radius*std::cos(angle);
-                const float k = radius*std::sin(angle)*flatten;
-                v.pos[0] = cx + uy*h + ux*k;
-                v.pos[1] = cy - ux*h + uy*k;
-                v.pos[2] = cz;
-            }
-            const camera::Matrix identity = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-            renderer->setCamera(identity.data(), proj.data());
-            renderer->setCulling(render::Cull::None);
-            renderer->setBlend(render::Blend::AlphaBlend);
-            renderer->drawTriangles(
-                reinterpret_cast<const render::Vertex*>(disc.vertices.data()),
-                static_cast<int>(disc.vertices.size()), disc.indices.data(),
-                static_cast<int>(disc.indices.size()), render::kNoTexture);
-            renderer->setCamera(sunView.data(), proj.data());
-        }
-    }
-
     renderer->setBlend(render::Blend::Opaque);
     if (terrainSky) renderer->setCamera(view.data(), proj.data());
 
@@ -1455,16 +1420,13 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             ? packColour({settings_.terrainColour[0], settings_.terrainColour[1],
                           settings_.terrainColour[2], 1.0f})
             : (settings_.terrainMaterial.empty() ? environment::baseColour(settings_.surface.material) : 0xFFFFFFFFu);
-        const camera::Vec3 sunDir{settings_.sunDirection[0], settings_.sunDirection[1],
-                                  settings_.sunDirection[2]};
         const float ppu = innerH * std::fabs(proj[5]) /
             (2.0f * std::max(0.01f, camera_.distance()));
         const float fade = std::clamp((settings_.terrainSpacing * ppu - 4.0f) / 12.0f, 0.0f, 1.0f);
         const uint32_t alpha = settings_.terrainWireframe
             ? static_cast<uint32_t>(64.0f * fade + 0.5f) : 255u;
         if (terrainLightingDirty_ || terrainLightAlpha_ != alpha) {
-            if (scene::applyTerrainLighting(terrainMesh_, baseColour, sunDir, settings_.sunAmbient,
-                                            settings_.sunEnabled, static_cast<uint8_t>(alpha)))
+            if (scene::applyCelestialLighting(terrainMesh_, baseColour, settings_.celestial, celestialVisibility, settings_.sunAmbient, static_cast<uint8_t>(alpha)))
                 ++terrainRevision_;
             terrainLightingDirty_ = false;
             terrainLightAlpha_ = static_cast<uint8_t>(alpha);
@@ -1494,7 +1456,10 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             renderer->setDepthWrite(false);
         }
         if (gridOverRoom) renderer->setDepthOffset(render::DepthOffset::AwayFromViewer);
+        if (!settings_.terrainWireframe && settings_.surface.material == environment::Material::Water)
+            renderer->setCelestial(&celestial,2);
         renderer->drawTerrain(terrainMesh_, terrainRevision_, texture);
+        renderer->setCelestial(nullptr,0);
         renderer->setDepthOffset(render::DepthOffset::None);
         renderer->setFill(render::Fill::Solid);
     }

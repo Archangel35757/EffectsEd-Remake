@@ -162,6 +162,14 @@ struct Light {
     float rgb[3];
 };
 constexpr int kMaxLights = 16;
+// Same tightly packed float4 arrays in GL and D3D. Mode 1 = sky, 2 = water.
+struct CelestialState {
+    float direction[5][4]{}; // xyz, angular radius (radians)
+    float colour[5][4]{};    // linear RGB, brightness
+    float params[5][4]{};    // glow, blur, phase radians, enabled
+    float extra[5][4]{};     // visible in sky, unoccluded fraction, illuminated fraction, reserved
+    float sky[3][4]{};       // horizon, zenith, camera position
+};
 
 // Eine Texturkennung muss beides aufnehmen koennen:
 //
@@ -283,6 +291,7 @@ public:
     // Die Lichter fuer die folgenden Zeichenaufrufe (hoechstens kMaxLights);
     // count 0 schaltet sie ab. Gedacht fuer den Raum.
     virtual void setLights(const Light* lights, int count) = 0;
+    virtual void setCelestial(const CelestialState*, int) {}
     virtual void drawTriangles(const Vertex* vertices, int vertexCount,
                                const unsigned short* indices, int indexCount,
                                TextureId texture) = 0;

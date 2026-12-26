@@ -8,6 +8,22 @@
 #include <iomanip>
 
 namespace efx::layout {
+void Settings::resetScene() {
+    Settings fresh;
+    fresh.split=split; fresh.window=window; fresh.themeId=themeId;
+    fresh.languageCode=languageCode;fresh.rendererCode=rendererCode;fresh.externalGLSL=externalGLSL;
+    fresh.gamePath=gamePath;fresh.extraGamePaths=extraGamePaths;fresh.recentFiles=recentFiles;
+    fresh.worldScale=worldScale;fresh.playSounds=playSounds;fresh.showStatusBar=showStatusBar;
+    fresh.showMainToolbar=showMainToolbar;fresh.showEffectsToolbar=showEffectsToolbar;
+    fresh.showPlaybackToolbar=showPlaybackToolbar;fresh.showWorldToolbar=showWorldToolbar;
+    fresh.resetRepeatRateOnStart=resetRepeatRateOnStart;fresh.checkUpdates=checkUpdates;
+    fresh.lastChangelogRevision=lastChangelogRevision;fresh.openLibraryOnStart=openLibraryOnStart;
+    fresh.segmentRowHeight=segmentRowHeight;fresh.invertMouseY=invertMouseY;
+    fresh.legacyDrawOrder=legacyDrawOrder;
+    for(bool& enabled:fresh.windEnabled)enabled=false;
+    *this=std::move(fresh);
+}
+
 namespace {
 
 // Reihenfolge und Beschriftungen wie im Original. "10 units/foot (WARS)"

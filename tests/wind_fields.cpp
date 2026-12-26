@@ -18,6 +18,15 @@ struct FixedRandom : Random {
     float real(float,float hi) { return hi; }
 };
 int main() {
+    efx::layout::Settings reset;
+    reset.gamePath="game";reset.extraGamePaths={"mod"};reset.recentFiles={"test.efx"};
+    reset.worldScale=16;reset.themeId="light";reset.roomStyle=3;reset.windGravity=-111;
+    reset.windEnabled[1]=true;reset.localWind.emplace_back();reset.windFlagPos[0]=50;
+    reset.resetScene();
+    if(reset.gamePath!="game"||reset.extraGamePaths.size()!=1||reset.recentFiles.size()!=1||
+       reset.worldScale!=16||reset.themeId!="light"||reset.roomStyle!=1||
+       !reset.localWind.empty()||reset.windEnabled[0]||reset.windEnabled[1]||reset.windEnabled[2]||
+       reset.windGravity!=-800||reset.windFlagPos[0]!=0) {std::fprintf(stderr,"Reset Scene state\n");++failures;}
     Cylinder c; c.flow=Vec(500,-100,200);
     Vec v=c.velocity(Vec(20,0,50));
     near(v.x,-100,"radial inward"); near(v.y,500,"Rankine core peak"); near(v.z,200,"axial");

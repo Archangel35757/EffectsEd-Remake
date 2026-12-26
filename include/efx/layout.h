@@ -342,6 +342,7 @@ struct Settings {
     float spawnResetSeconds = 1.0f;
 
 
+    void resetScene();
     std::string toIni() const;
     static Settings fromIni(const std::string& text);
 };

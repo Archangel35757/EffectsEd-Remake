@@ -389,6 +389,8 @@ private:
     bool documentInUse(const Document& document) const;
     void showEditor();
     void cmdNew();
+    void cmdResetScene();
+    void resetScene();
     void cmdOpen();
     void cmdOpenScene();
     void cmdSaveScene();
@@ -419,6 +421,7 @@ private:
     bool showSaveChangesDialog_ = false;
     int pendingClose_ = -1;
     bool pendingQuit_ = false;
+    bool pendingResetScene_ = false;
     // Eine Feldaenderung auf der Eigenschaftsseite ist noch nicht im
     // Rueckgaengig-Verlauf (das geschieht, wenn das Feld losgelassen wird).
     bool fieldEditOpen_ = false;

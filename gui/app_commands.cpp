@@ -78,6 +78,38 @@ void App::cmdNew() {
     showEditor();
 }
 
+void App::cmdResetScene() {
+    flushPendingFieldEdit();
+    const int index=activeDocument_;
+    askConfirm(tr(Str::SceneResetConfirm),[this,index](){
+        if(index<0||index>=int(documents_.size()))return;
+        activateDocument(index);
+        if(doc().dirty){pendingClose_=index;pendingResetScene_=true;pendingQuit_=false;showSaveChangesDialog_=true;}
+        else resetScene();
+    });
+}
+void App::resetScene() {
+    pressStop();
+    Document clean;
+    doc()=std::move(clean);
+    doc().undo.reset(doc().effect);doc().savedUndoId=doc().undo.currentId();
+    settings_.resetScene();
+    doc().clock.setEndMode(playbackEndMode());
+    camera_.reset(settings_.worldScale);
+    windDialogOpen_=showWindDialog_=editWindZones_=false;
+    selectedWindZone_=0;windDragZone_=windDragHandle_=focusWindZonePending_=-1;
+    windDragChanged_=windDragRotate_=draggingFlag_=flagHovered_=false;
+    windLiveGraph_=false;windHistoryElapsed_=0;
+    for(auto& h:globalWindHistory_)h.clear();
+    for(auto& h:localWindHistory_)h.clear();
+    windField_=wind::Field{};windPennant_=scene::WindPennant{};
+    windPreviewRefresh_=false;
+    wallColourOverridden_=backgroundColourOverridden_=false;
+    terrainMesh_={};fitTerrainPending_=false;
+    geometryDirty_=gridDirty_=terrainLightingDirty_=windFieldDirty_=previewDirty_=true;
+    showEditor();
+}
+
 void App::openDroppedFile(const std::string& path) {
     std::string extension;
     const size_t dot = path.find_last_of('.');
@@ -233,6 +265,7 @@ void App::drawSaveChangesDialog() {
     if (pendingClose_ < 0 || pendingClose_ >= static_cast<int>(documents_.size())) {
         pendingClose_ = -1;
         pendingQuit_ = false;
+        pendingResetScene_=false;
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
         return;
@@ -245,7 +278,8 @@ void App::drawSaveChangesDialog() {
     // naechsten geaenderten Reiter, sonst ist der Fall erledigt.
     const auto proceed = [this]() {
         const bool quitting = pendingQuit_;
-        closeDocument(pendingClose_);
+        if(pendingResetScene_){activateDocument(pendingClose_);resetScene();}else closeDocument(pendingClose_);
+        pendingResetScene_=false;
         pendingClose_ = -1;
         pendingQuit_ = false;
         ImGui::CloseCurrentPopup();
@@ -270,6 +304,7 @@ void App::drawSaveChangesDialog() {
         pendingClose_ = -1;
         pendingQuit_ = false;
         // Wer das Beenden abbricht, bricht auch den Neustart fuer das Update ab.
+        pendingResetScene_=false;
         restartForUpdate_ = false;
         ImGui::CloseCurrentPopup();
     }

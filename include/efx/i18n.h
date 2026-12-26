@@ -884,6 +884,8 @@ enum class Str {
     SceneOpen,
     SceneSave,
     SceneSaveEffectFirst,
+    SceneReset,
+    SceneResetConfirm,
     SceneInvalid,
     Count,
 };

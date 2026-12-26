@@ -196,7 +196,7 @@ struct SpinScope {
 };
 
 // Ein Schritt nach oben oder unten, gerundet wie im Original.
-constexpr int kSpinReset = 1000000;
+using shared::kSpinReset;
 float spinStep(float value, int direction, const Spin& spin) {
     if(direction==kSpinReset) return spin.lo<=0 && spin.hi>=0 ? 0.0f : value;
     const double step = spin.step > 0.0f ? spin.step : 1.0;
@@ -207,59 +207,8 @@ float spinStep(float value, int direction, const Spin& spin) {
                                          static_cast<double>(spin.hi)));
 }
 
-// Die beiden Pfeile rechts neben einem Feld. Gibt die Zahl der Schritte
-// zurueck (negativ nach unten, 0 ohne Klick, beim Halten beschleunigt).
-int spinner(const char* mark) {
-    const float h = ImGui::GetFrameHeight();
-    const float w = std::round(h * 0.6f);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float half = std::floor(h * 0.5f);
-    int direction = 0;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-    for (int k = 0; k < 2; ++k) {
-        const ImVec2 pos(at.x, at.y + (k == 0 ? 0.0f : half));
-        const ImVec2 size(w, k == 0 ? half : h - half);
-        ImGui::SetCursorScreenPos(pos);
-        ImGui::PushID(k);
-        if (ImGui::InvisibleButton("##spin", size)) {
-            // Beschleunigung wie die Up-Down-Felder des Originals (UDM_SETACCEL,
-            // gemessen: 0 s -> 1 Schritt, 2 s -> 5, 5 s -> 20 beim Halten).
-            const float held = ImGui::GetIO().MouseDownDuration[ImGuiMouseButton_Left];
-            const int accel = held >= 5.0f ? 20 : (held >= 2.0f ? 5 : 1);
-            direction = (k == 0 ? 1 : -1) * accel;
-        }
-        const std::string name = std::string(mark) + (k == 0 ? "+" : "-");
-        testmarke::marke(name.c_str());
-        const bool hot = ImGui::IsItemHovered();
-        if(k==1 && hot && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) direction=kSpinReset;
-        const bool held = ImGui::IsItemActive();
-        draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y),
-                            ImGui::GetColorU32(held  ? ImGuiCol_FrameBgActive
-                                               : hot ? ImGuiCol_FrameBgHovered
-                                                     : ImGuiCol_FrameBg));
-        // Ein kleines Dreieck, nach oben bzw. unten.
-        const float cx = pos.x + size.x * 0.5f;
-        const float cy = pos.y + size.y * 0.5f;
-        const float r = std::max(2.0f, std::min(size.x, size.y) * 0.28f);
-        const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
-        if (k == 0) {
-            draw->AddTriangleFilled(ImVec2(cx - r, cy + r * 0.5f), ImVec2(cx + r, cy + r * 0.5f),
-                                    ImVec2(cx, cy - r * 0.6f), ink);
-        } else {
-            draw->AddTriangleFilled(ImVec2(cx - r, cy - r * 0.5f), ImVec2(cx, cy + r * 0.6f),
-                                    ImVec2(cx + r, cy - r * 0.5f), ink);
-        }
-        ImGui::PopID();
-    }
-    ImGui::PopItemFlag();
-    // Den Platz als ein Element belegen, damit die Zeile weiterlaeuft.
-    ImGui::SetCursorScreenPos(at);
-    ImGui::Dummy(ImVec2(w, h));
-    return direction;
-}
-
-float spinnerWidth() { return std::round(ImGui::GetFrameHeight() * 0.6f); }
+using shared::spinner;
+using shared::spinnerWidth;
 
 // --- Zahlenzeilen -----------------------------------------------------------
 //
@@ -677,6 +626,7 @@ void App::drawProperties(float width, float height) {
     if (std::find(tabs.begin(), tabs.end(), propertyTab_) == tabs.end()) {
         propertyTab_ = tabs.front();
     }
+    ImVec2 selectedTabMin{},selectedTabMax{};
     {
         ImGui::PushID("propertyTabs");
         const ImGuiStyle& style = ImGui::GetStyle();
@@ -684,6 +634,7 @@ void App::drawProperties(float width, float height) {
         const float right = left + ImGui::GetContentRegionAvail().x;
         float x = left;
         bool first = true;
+        ImVec2 activeA{}, activeB{};
         for (auto tab : tabs) {
             const char* text = tr(fields::tabLabel(tab));
             const float w = ImGui::CalcTextSize(text).x + style.FramePadding.x * 2.0f;
@@ -705,12 +656,13 @@ void App::drawProperties(float width, float height) {
             const bool hot = ImGui::IsItemHovered();
             const ImVec2 a = ImGui::GetItemRectMin();
             const ImVec2 b = ImGui::GetItemRectMax();
+            if(active){activeA=a;activeB=b;selectedTabMin=a;selectedTabMax=b;}
             const float lift = active ? 0.0f : std::round(h * 0.12f);
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImU32 fill = ImGui::GetColorU32(active ? ImGuiCol_ChildBg
                                                   : hot  ? ImGuiCol_TabHovered
                                                          : ImGuiCol_Tab);
-            dl->AddRectFilled(ImVec2(a.x, a.y + lift), b, active ? ImGui::GetColorU32(ImGuiCol_WindowBg) : fill,
+            dl->AddRectFilled(ImVec2(a.x, a.y + lift), b, fill,
                               style.TabRounding, ImDrawFlags_RoundCornersTop);
             const ImU32 edge = ImGui::GetColorU32(ImGuiCol_Border);
             dl->AddLine(ImVec2(a.x, b.y), ImVec2(a.x, a.y + lift), edge);
@@ -724,7 +676,13 @@ void App::drawProperties(float width, float height) {
             x = ImGui::GetItemRectMax().x;
         }
         ImGui::PopID();
-        ImGui::Separator();
+        const auto y=ImGui::GetCursorScreenPos().y;
+        auto* dl=ImGui::GetWindowDrawList();
+        const auto edge=ImGui::GetColorU32(ImGuiCol_Border);
+        if(activeB.y>0 && y-activeB.y<=style.ItemSpacing.y+1){
+            dl->AddLine({left,y},{activeA.x,y},edge);
+            dl->AddLine({activeB.x,y},{right,y},edge);
+        }else dl->AddLine({left,y},{right,y},edge);
     }
     // Kompakt wie die Win32-Seite des Originals: niedrige Felder, kleine
     // Haken und Optionsknoepfe. Vorher hatten Haken die volle Feldhoehe des
@@ -733,7 +691,7 @@ void App::drawProperties(float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(em * 0.35f), std::round(em * 0.12f)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(std::round(em * 0.45f), std::round(em * 0.32f)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(std::round(em * 0.35f), std::round(em * 0.25f)));
-    ImGui::BeginChild("tabbody", ImVec2(0, 0), ImGuiChildFlags_None,
+    ImGui::BeginChild("tabbody", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding,
                       ImGuiWindowFlags_HorizontalScrollbar);
     beginPage();
     {
@@ -742,6 +700,16 @@ void App::drawProperties(float width, float height) {
         drawTab(propertyTab_, p);
     }
     ImGui::EndChild();
+    {
+        auto a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();
+        auto* dl=ImGui::GetWindowDrawList();const auto edge=ImGui::GetColorU32(ImGuiCol_Border);
+        dl->AddLine(a,{a.x,b.y},edge);dl->AddLine({a.x,b.y},b,edge);dl->AddLine({b.x,a.y},b,edge);
+        if(selectedTabMax.y>0 && a.y-selectedTabMax.y<=ImGui::GetStyle().ItemSpacing.y+5){
+            dl->AddLine({selectedTabMin.x,selectedTabMax.y},{selectedTabMin.x,a.y},edge);
+            dl->AddLine({selectedTabMax.x,selectedTabMax.y},{selectedTabMax.x,a.y},edge);
+            dl->AddLine(a,{selectedTabMin.x,a.y},edge);dl->AddLine({selectedTabMax.x,a.y},{b.x,a.y},edge);
+        }else dl->AddLine(a,{b.x,a.y},edge);
+    }
     ImGui::PopStyleVar(3);
 
     ImGui::EndChild();

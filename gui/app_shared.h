@@ -20,10 +20,95 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "theme_imgui.h"
+#include "testmarke.h"
 
 namespace efx::gui {
 namespace shared {
 
+inline constexpr int kSpinReset = 1000000;
+// Die beiden Pfeile rechts neben einem Feld. Gibt die Zahl der Schritte
+// zurueck (negativ nach unten, 0 ohne Klick, beim Halten beschleunigt).
+inline int spinner(const char* mark) {
+    const float h = ImGui::GetFrameHeight();
+    const float w = std::round(h * 0.6f);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float half = std::floor(h * 0.5f);
+    int direction = 0;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+    for (int k = 0; k < 2; ++k) {
+        const ImVec2 pos(at.x, at.y + (k == 0 ? 0.0f : half));
+        const ImVec2 size(w, k == 0 ? half : h - half);
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::PushID(k);
+        if (ImGui::InvisibleButton("##spin", size)) {
+            // Beschleunigung wie die Up-Down-Felder des Originals (UDM_SETACCEL,
+            // gemessen: 0 s -> 1 Schritt, 2 s -> 5, 5 s -> 20 beim Halten).
+            const float held = ImGui::GetIO().MouseDownDuration[ImGuiMouseButton_Left];
+            const int accel = held >= 5.0f ? 20 : (held >= 2.0f ? 5 : 1);
+            direction = (k == 0 ? 1 : -1) * accel;
+        }
+        const std::string name = std::string(mark) + (k == 0 ? "+" : "-");
+        testmarke::marke(name.c_str());
+        const bool hot = ImGui::IsItemHovered();
+        if(k==1 && hot && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) direction=kSpinReset;
+        const bool held = ImGui::IsItemActive();
+        draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y),
+                            ImGui::GetColorU32(held  ? ImGuiCol_FrameBgActive
+                                               : hot ? ImGuiCol_FrameBgHovered
+                                                     : ImGuiCol_FrameBg));
+        // Ein kleines Dreieck, nach oben bzw. unten.
+        const float cx = pos.x + size.x * 0.5f;
+        const float cy = pos.y + size.y * 0.5f;
+        const float r = std::max(2.0f, std::min(size.x, size.y) * 0.28f);
+        const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
+        if (k == 0) {
+            draw->AddTriangleFilled(ImVec2(cx - r, cy + r * 0.5f), ImVec2(cx + r, cy + r * 0.5f),
+                                    ImVec2(cx, cy - r * 0.6f), ink);
+        } else {
+            draw->AddTriangleFilled(ImVec2(cx - r, cy - r * 0.5f), ImVec2(cx, cy + r * 0.6f),
+                                    ImVec2(cx + r, cy - r * 0.5f), ink);
+        }
+        ImGui::PopID();
+    }
+    ImGui::PopItemFlag();
+    // Den Platz als ein Element belegen, damit die Zeile weiterlaeuft.
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(w, h));
+    return direction;
+}
+
+inline float spinnerWidth() { return std::round(ImGui::GetFrameHeight() * 0.6f); }
+
+// A native tab strip with a framed, padded content region. Nested sheets use
+// their own group extents; the selected native tab joins the common page.
+inline bool beginSheetBar(const char* id) {
+    const auto flags=ImGui::GetCurrentWindow()->Flags;
+    const ImGuiCol bg=(flags&ImGuiWindowFlags_ChildWindow)?ImGuiCol_ChildBg:
+        (flags&ImGuiWindowFlags_Popup)?ImGuiCol_PopupBg:ImGuiCol_WindowBg;
+    ImGui::PushStyleColor(ImGuiCol_TabSelected,ImGui::GetStyleColorVec4(bg));
+    ImGui::PushStyleColor(ImGuiCol_TabDimmedSelected,ImGui::GetStyleColorVec4(bg));
+    if(ImGui::BeginTabBar(id))return true;
+    ImGui::PopStyleColor(2);return false;
+}
+inline void endSheetBar(){ImGui::EndTabBar();ImGui::PopStyleColor(2);}
+inline void beginSheetPage() {
+    ImGui::BeginGroup();
+    ImGui::Indent(6.0f);
+    ImGui::Dummy(ImVec2(0,2));
+}
+inline void endSheetPage() {
+    ImGui::Dummy(ImVec2(0,2));
+    ImGui::Unindent(6.0f);
+    ImGui::EndGroup();
+    const auto a=ImGui::GetItemRectMin(), b=ImGui::GetItemRectMax();
+    const float right=std::max(b.x, a.x+ImGui::GetContentRegionAvail().x);
+    auto* dl=ImGui::GetWindowDrawList();
+    const auto edge=ImGui::GetColorU32(ImGuiCol_Border);
+    dl->AddLine({a.x,a.y-3},{a.x,b.y},edge);
+    dl->AddLine({a.x,b.y},{right,b.y},edge);
+    dl->AddLine({right,b.y},{right,a.y-3},edge);
+}
 // ColorPicker4 is used with alpha disabled so ImGui can show the initial RGB
 // alongside the draft. The three-component API has no reference-color argument.
 inline bool colorPicker3WithOriginal(const char* label, float* rgb, const float* original) {

@@ -632,8 +632,19 @@ namespace {
 void windTip(const char* text) { if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s",text); }
 bool windSpin(const char* label,float* value,float step,float lo,float hi,const char* fmt="%.2f",const char* tip=nullptr) {
     const float old=*value;
-    const bool changed=ImGui::InputFloat(label,value,step,step*10,fmt);
+    const float width=std::min(ImGui::CalcItemWidth(),125.0f);
+    ImGui::PushID(label);
+    ImGui::BeginGroup();
+    ImGui::SetNextItemWidth(std::max(28.0f,width-shared::spinnerWidth()));
+    bool changed=shared::dragFloatFinite("##value",value,step,lo,hi,fmt);
     if(tip)windTip(tip);
+    ImGui::SameLine(0,0);
+    const int d=shared::spinner("value");
+    if(d==shared::kSpinReset) { if(lo<=0&&hi>=0) {*value=0;changed=true;} }
+    else if(d) {*value=std::clamp(float(std::floor((double(old)+d*step)/step+0.500001)*step),lo,hi);changed=true;}
+    if(label[0]!='#'){ImGui::SameLine();ImGui::TextUnformatted(label);if(tip)windTip(tip);}
+    ImGui::EndGroup();
+    ImGui::PopID();
     return changed&&shared::keepFinite(value,&old,1,lo,hi);
 }
 bool windVec(const char* label,wind::Vec& v,const char* tip="X, Y, Z components in game units (or units/s for velocity).") {
@@ -704,7 +715,7 @@ void windGraph(const float* const* data,int series,int count,float xMin,float xM
         dl->AddText({px-ImGui::CalcTextSize(buf).x/2,y+3},fg,buf);
     }
     dl->AddText({x+(w-ImGui::CalcTextSize(xLabel).x)/2,y+20},fg,xLabel);
-    if(core>=xMin&&core<=xMax){const float px=pt(core,yMin).x;dl->AddLine({px,y-h},{px,y},IM_COL32(210,210,210,180));dl->AddText({px+3,y-h+2},fg,"Core");}
+    if(core>=0&&core>=xMin&&core<=xMax){const float px=pt(core,yMin).x;dl->AddLine({px,y-h},{px,y},IM_COL32(210,210,210,180));dl->AddText({px+3,y-h+2},fg,"Core");}
     for(int j=0;j<series;++j)for(int i=1;i<count;++i){
         const float a=xMin+(xMax-xMin)*(i-1)/std::max(1,count-1),b=xMin+(xMax-xMin)*i/std::max(1,count-1);
         dl->AddLine(pt(a,data[j][i-1]),pt(b,data[j][i]),flowColors[j],1.8f);
@@ -740,31 +751,77 @@ bool windProfile(const char* label,int& value,const char* const* names,const cha
     windTip(tips[value]);return changed;
 }
 void cylinderDiagram(const wind::Cylinder& c,bool boundary) {
-    const ImVec2 p=ImGui::GetCursorScreenPos(),size(std::max(200.0f,ImGui::GetContentRegionAvail().x),115);
+    const ImVec2 p=ImGui::GetCursorScreenPos();
+    const ImVec2 size(std::max(85.0f,ImGui::GetContentRegionAvail().x),145);
     ImGui::Dummy(size);auto* dl=ImGui::GetWindowDrawList();
-    const ImU32 outer=IM_COL32(222,175,65,255),blue=IM_COL32(77,153,230,255),fg=ImGui::GetColorU32(ImGuiCol_Text);
-    const float radius=43, x=p.x+60,y=p.y+51;
-    dl->AddCircleFilled({x,y},radius,IM_COL32(222,175,65,65),48);
-    const float inner=boundary?std::max(0.0f,1-c.edge/c.radius):c.core/c.radius;
-    dl->AddCircleFilled({x,y},radius*inner,IM_COL32(77,153,230,90),48);dl->AddCircle({x,y},radius,outer,48,1.5f);
-    dl->AddCircle({x,y},radius*inner,blue,48,1.5f);
-    dl->AddLine({x,y},{x+radius,y},fg);dl->AddText({p.x+21,p.y+97},fg,"Cross-section");
-    const float sx=p.x+125,ex=p.x+size.x-15,cy=p.y+53;
-    const float half=std::min(34.0f,std::max(6.0f,(ex-sx)*c.radius/std::max(1.0f,c.height)));
-    dl->AddRect({sx,cy-half},{ex,cy+half},outer);
-    if(boundary){const float cap=(ex-sx)*std::min(.5f,c.axialEdge/c.height);dl->AddRectFilled({sx,cy-half},{sx+cap,cy+half},IM_COL32(222,175,65,70));dl->AddRectFilled({ex-cap,cy-half},{ex,cy+half},IM_COL32(222,175,65,70));}
-    else {const float core=half*c.core/c.radius;dl->AddRect({sx,cy-core},{ex,cy+core},blue);}
-    dl->AddLine({sx,cy},{ex,cy},fg);dl->AddLine({ex-9,cy-5},{ex,cy},fg);dl->AddLine({ex-9,cy+5},{ex,cy},fg);
-    char b[96];std::snprintf(b,sizeof(b),"R %.1f  •  H %.1f units",c.radius,c.height);dl->AddText({sx,p.y+6},fg,b);
-    dl->AddText({sx,p.y+97},fg,boundary?"Amber: transition region":"Blue: vortex core");
+    const ImU32 outer=IM_COL32(222,175,65,255),blue=IM_COL32(77,153,230,255);
+    const float scale=std::min((size.x-10)/(2*c.radius),(size.y-24)/(c.height+.62f*c.radius));
+    const float r=c.radius*scale,h=c.height*scale,x=p.x+size.x*.5f,y=p.y+(size.y-14+h)*.5f;
+    auto shell=[&](float radius,float bottom,float top,ImU32 edge,ImU32 fill) {
+        if(radius<=.001f || top<=bottom)return;
+        const float rr=radius*scale, a=y-top*scale,b=y-bottom*scale;
+        dl->AddRectFilled({x-rr,a},{x+rr,b},fill);
+        dl->AddEllipseFilled({x,b},{rr,rr*.31f},fill);
+        dl->AddEllipseFilled({x,a},{rr,rr*.31f},fill);
+        dl->AddEllipse({x,b},{rr,rr*.31f},edge,0,32,1);
+        dl->AddEllipse({x,a},{rr,rr*.31f},edge,0,32,1.4f);
+        dl->AddLine({x-rr,a},{x-rr,b},edge);dl->AddLine({x+rr,a},{x+rr,b},edge);
+    };
+    shell(c.radius,0,c.height,outer,IM_COL32(222,175,65,20));
+    if(boundary){
+        shell(c.radius-c.edge,c.axialEdge,c.height-c.axialEdge,blue,IM_COL32(77,153,230,55));
+        if(c.axialEdge>0){shell(c.radius,0,c.axialEdge,outer,IM_COL32(222,175,65,75));shell(c.radius,c.height-c.axialEdge,c.height,outer,IM_COL32(222,175,65,75));}
+    }else shell(c.core,0,c.height,blue,IM_COL32(77,153,230,65));
+    dl->AddLine({x,y+4},{x,y-h-8},ImGui::GetColorU32(ImGuiCol_Text));
+    if(boundary && r>10 && h>12){
+        const float cy=y-h*.5f;
+        auto arrow=[&](ImVec2 a,ImVec2 b,ImU32 color){
+            float dx=b.x-a.x,dy=b.y-a.y,len=std::sqrt(dx*dx+dy*dy);
+            if(len<3)return;dx/=len;dy/=len;
+            dl->AddLine(a,b,color,1.5f);
+            dl->AddLine(b,{b.x-dx*4-dy*3,b.y-dy*4+dx*3},color,1.5f);
+            dl->AddLine(b,{b.x-dx*4+dy*3,b.y-dy*4-dx*3},color,1.5f);
+        };
+        if(c.flow.x!=0){const float d=c.flow.x>0?1.f:-1.f;
+            for(int k=0;k<2;++k){const float a=.15f+k*3.14159265f,b=a+d*1.5f;ImVec2 last{x+r*.70f*std::cos(a),cy+r*.22f*std::sin(a)};
+                for(int i=1;i<=10;++i){float t=a+(b-a)*i/10;ImVec2 q{x+r*.70f*std::cos(t),cy+r*.22f*std::sin(t)};if(i==10)arrow(last,q,flowColors[0]);else dl->AddLine(last,q,flowColors[0],1.5f);last=q;}
+            }
+        }
+        if(c.flow.y!=0)for(float sign:{-1.f,1.f}){ImVec2 a{x+sign*r*.18f,cy},b{x+sign*r*.88f,cy};if(c.flow.y<0)std::swap(a,b);arrow(a,b,flowColors[1]);}
+        if(c.flow.z!=0){ImVec2 a{x+r*.36f,cy+h*.30f},b{x+r*.36f,cy-h*.30f};if(c.flow.z<0)std::swap(a,b);arrow(a,b,flowColors[2]);}
+    }
+    if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",boundary?"Amber: boundary fade; blue: full-strength region.":"Blue: vortex core; amber: outer cylinder.");
+}
+void boxDiagram(const wind::Zone& z) {
+    const ImVec2 p=ImGui::GetCursorScreenPos();const ImVec2 size(std::max(100.f,ImGui::GetContentRegionAvail().x),120);
+    ImGui::Dummy(size);auto* dl=ImGui::GetWindowDrawList();
+    const float x=z.maximum.x-z.minimum.x,y=z.maximum.y-z.minimum.y,h=z.maximum.z-z.minimum.z;
+    const float scale=std::min((size.x-16)/std::max(.01f,x+y*.6f),(size.y-12)/std::max(.01f,h+y*.35f));
+    const ImVec2 o(p.x+(size.x-(x+y*.6f)*scale)*.5f,p.y+(size.y+(h+y*.35f)*scale)*.5f);
+    auto pt=[&](float a,float b,float c){return ImVec2(o.x+(a+b*.6f)*scale,o.y-(c+b*.35f)*scale);};
+    ImVec2 q[8];for(int i=0;i<8;++i)q[i]=pt(i&1?x:0,i&2?y:0,i&4?h:0);
+    const ImU32 edge=IM_COL32(222,175,65,255),fill=IM_COL32(222,175,65,35);
+    dl->AddQuadFilled(q[0],q[1],q[5],q[4],fill);dl->AddQuadFilled(q[1],q[3],q[7],q[5],fill);dl->AddQuadFilled(q[4],q[5],q[7],q[6],fill);
+    for(int i=0;i<8;++i)for(int bit=1;bit<=4;bit*=2)if(!(i&bit))dl->AddLine(q[i],q[i|bit],edge);
+    const auto v=z.current;const float len=std::sqrt(v.x*v.x+v.y*v.y+v.z*v.z);
+    if(len>.001f){
+        const float l=std::min({x,y,h})*.42f/len;auto a=pt(x*.5f-v.x*l,y*.5f-v.y*l,h*.5f-v.z*l),b=pt(x*.5f+v.x*l,y*.5f+v.y*l,h*.5f+v.z*l);
+        const float dx=b.x-a.x,dy=b.y-a.y,d=std::sqrt(dx*dx+dy*dy);
+        if(d>1){const float u=dx/d,w=dy/d;dl->AddLine(a,b,flowColors[0],2);dl->AddLine(b,{b.x-u*6-w*4,b.y-w*6+u*4},flowColors[0],2);dl->AddLine(b,{b.x-u*6+w*4,b.y-w*6-u*4},flowColors[0],2);}
+    }
 }
 void flowIcon(int component,float v) {
-    const ImVec2 p=ImGui::GetCursorScreenPos();ImGui::Dummy({28,23});auto* dl=ImGui::GetWindowDrawList();
+    const ImVec2 p=ImGui::GetCursorScreenPos();ImGui::Dummy({32,28});auto* dl=ImGui::GetWindowDrawList();
     const ImU32 color=v==0?ImGui::GetColorU32(ImGuiCol_TextDisabled):flowColors[component];
-    const float x=p.x+14,y=p.y+11,d=v>=0?1.f:-1.f;
-    if(component==0){dl->AddCircle({x,y},8,color,20,1.4f);dl->AddLine({x+8,y},{x+4,y-d*5},color,2);dl->AddLine({x+8,y},{x+11,y-d*5},color,2);}
-    else if(component==1){dl->AddLine({x-10,y},{x+10,y},color,1.5f);for(float sign:{-1.f,1.f}){const float tip=x+sign*(d>0?10:3);dl->AddLine({tip,y},{tip-sign*d*4,y-4},color,1.5f);dl->AddLine({tip,y},{tip-sign*d*4,y+4},color,1.5f);}}
-    else {dl->AddLine({x,y-9},{x,y+9},color,1.5f);dl->AddLine({x,y-9*d},{x-4,y-4*d},color,1.5f);dl->AddLine({x,y-9*d},{x+4,y-4*d},color,1.5f);}
+    const float x=p.x+16,y=p.y+14,d=v>=0?1.f:-1.f;
+    auto head=[&](ImVec2 tip,float dx,float dy){
+        dl->AddLine(tip,{tip.x-dx*3.5f-dy*2.5f,tip.y-dy*3.5f+dx*2.5f},color,1.4f);
+        dl->AddLine(tip,{tip.x-dx*3.5f+dy*2.5f,tip.y-dy*3.5f-dx*2.5f},color,1.4f);
+    };
+    auto arrow=[&](ImVec2 a,ImVec2 b){float dx=b.x-a.x,dy=b.y-a.y,len=std::sqrt(dx*dx+dy*dy);dl->AddLine(a,b,color,1.5f);head(b,dx/len,dy/len);};
+    if(component==0){for(int k=0;k<3;++k){float a=k*2.0944f-.6f,b=a+d*1.02f;ImVec2 last{x+10*std::cos(a),y+10*std::sin(a)};for(int i=1;i<=12;++i){float t=a+(b-a)*i/12;ImVec2 q{x+10*std::cos(t),y+10*std::sin(t)};dl->AddLine(last,q,color,1.5f);last=q;}head(last,-d*std::sin(b),d*std::cos(b));}}
+    else if(component==1){for(int k=0;k<4;++k){float a=k*1.5707963f,dx=std::cos(a),dy=std::sin(a);float lo=6,hi=12;if(d<0)std::swap(lo,hi);arrow({x+lo*dx,y+lo*dy},{x+hi*dx,y+hi*dy});}}
+    else for(int k=-1;k<=1;++k)arrow({x+6*k,y+9*d},{x+6*k,y-9*d});
     ImGui::SameLine();
 }
 void windTimingGraph(const wind::Zone& z,bool local) {
@@ -867,8 +924,9 @@ void App::drawWindDialog() {
     const float footer=ImGui::GetFrameHeightWithSpacing()*2;
     const bool contents=ImGui::BeginChild("windProperties",ImVec2(0,-footer));
     if(contents){
-    if(ImGui::BeginTabBar("windTabs")){
+    if(shared::beginSheetBar("windTabs")){
         if(ImGui::BeginTabItem(tr(Str::WindUIGlobal))){
+            shared::beginSheetPage();
             editWindZones_=false;
             windDragZone_=windDragHandle_=-1;
             const char* labels[]={tr(Str::WindUIConstant),tr(Str::WindUINormal),tr(Str::WindUIGusting)};
@@ -901,9 +959,10 @@ void App::drawWindDialog() {
             }
             const auto current=windField_.velocity();
             ImGui::Text(tr(Str::WindUICurrentGlobal),current.x,current.y,current.z);
-            ImGui::EndTabItem();
+            shared::endSheetPage();ImGui::EndTabItem();
         }
         if(ImGui::BeginTabItem(tr(Str::WindUILocal))){
+            shared::beginSheetPage();
             if(!editWindZones_)settings_.drawWindZones=true;
             editWindZones_=true;
             ImGui::TextWrapped("%s",tr(Str::WindUIEditHint));
@@ -963,6 +1022,7 @@ void App::drawWindDialog() {
             }
             if(!zones.empty()){
                 auto& item=zones[selectedWindZone_];auto& z=item.zone;auto& c=z.cylinder;
+                shared::TypedOwnerScope windOwner(&item);
                 char name[128]={};std::snprintf(name,sizeof(name),"%s",item.name.c_str());
                 if(ImGui::InputText(tr(Str::WindUIZoneName),name,sizeof(name))){item.name=name;changed=true;}
                 const bool cyl=z.mode==wind::LocalCylinder;
@@ -976,22 +1036,27 @@ void App::drawWindDialog() {
                         c.flow=values[preset];c.tangential=wind::Rankine;c.axial=preset==4||preset==5?wind::Hub:wind::Uniform;changed=true;
                     }
                 }
-                if(ImGui::BeginTabBar("zoneProperties")){
+                if(shared::beginSheetBar("zoneProperties")){
                     if(ImGui::BeginTabItem(tr(Str::WindUIGeometry))){
+            shared::beginSheetPage();
                         if(cyl){
                             changed|=windVec(tr(Str::WindUIBase),c.origin,"World coordinates of the center of the cylinder base (units).");
                             const wind::Vec before=c.axis;changed|=windVec(tr(Str::WindUIAxis),c.axis,"Cylinder direction vector; 0,0,1 points upward.");if(c.axis.x==0&&c.axis.y==0&&c.axis.z==0)c.axis=before;
+                            ImGui::BeginGroup();
+                            ImGui::PushItemWidth(std::min(100.0f,ImGui::GetContentRegionAvail().x*.25f));
                             changed|=windSpin(tr(Str::WindUIRadius),&c.radius,1,1,65536,"%.2f","Maximum radial extent of the wind zone (units).");
                             changed|=windSpin(tr(Str::WindUIHeight),&c.height,1,1,65536,"%.2f","Cylinder length along its axis (units).");
                             changed|=windSpin(tr(Str::WindUICore),&c.core,0.1f,0.01f,c.radius*0.999f,"%.2f","Radius of peak Rankine tangential wind speed (units); not a physical barrier.");c.core=std::clamp(c.core,0.01f,c.radius*0.999f);
-                            c.edge=std::min(c.edge,c.radius);c.axialEdge=std::min(c.axialEdge,c.height*.5f);cylinderDiagram(c,false);
+                            c.edge=std::min(c.edge,c.radius);c.axialEdge=std::min(c.axialEdge,c.height*.5f);ImGui::PopItemWidth();ImGui::EndGroup();ImGui::SameLine();cylinderDiagram(c,false);
                         }else{
                             changed|=windVec(tr(Str::WindUIMinBounds),z.minimum,"Minimum corner of the box, XYZ in world units.");changed|=windVec(tr(Str::WindUIMaxBounds),z.maximum,"Maximum corner of the box, XYZ in world units.");
                             z.maximum.x=std::max(z.maximum.x,z.minimum.x+0.01f);z.maximum.y=std::max(z.maximum.y,z.minimum.y+0.01f);z.maximum.z=std::max(z.maximum.z,z.minimum.z+0.01f);
+                            boxDiagram(z);
                         }
-                        ImGui::EndTabItem();
+                        shared::endSheetPage();ImGui::EndTabItem();
                     }
                     if(ImGui::BeginTabItem(tr(Str::WindUIAirflow))){
+            shared::beginSheetPage();
                         if(cyl){
                             flowIcon(0,c.flow.x);changed|=windSpin(tr(Str::WindUITangential),&c.flow.x,1,-100000,100000,"%.2f","Rotational speed around the axis (units/s); negative reverses rotation.");
                             flowIcon(1,c.flow.y);changed|=windSpin(tr(Str::WindUIRadialOut),&c.flow.y,1,-100000,100000,"%.2f","Radial flow (units/s): positive outward, negative inward.");
@@ -1007,9 +1072,11 @@ void App::drawWindDialog() {
                             const char* hTips[]={"Full strength along axis before boundary blending.","Full at base, smoothly fades to zero at end.","Zero at both ends, full at cylinder midpoint."};
                             if(windProfile("Along-Axis Falloff",h,hOptions,hTips,3)){c.heightProfile=static_cast<wind::HeightProfile>(h);changed=true;}
                             if(c.axial==wind::Hub)changed|=windSpin(tr(Str::WindUIHubRadius),&c.hub,0.1f,0,c.radius*0.999f,"%.2f","Radius over which axial airflow rises from zero near a fan hub (units).");
+                            ImGui::BeginGroup();
+                            ImGui::PushItemWidth(85);
                             changed|=windSpin("Radial Boundary Blend",&c.edge,0.1f,0,c.radius,"%.2f","Distance from side wall over which all airflow components fade to zero; zero is abrupt. Does not constrain particles.");
                             changed|=windSpin("Axial Boundary Blend",&c.axialEdge,0.1f,0,c.height*.5f,"%.2f","Distance from each end cap over which all airflow components fade to zero; zero is abrupt. Does not constrain particles.");
-                            cylinderDiagram(c,true);
+                            ImGui::PopItemWidth();ImGui::EndGroup();ImGui::SameLine();cylinderDiagram(c,true);
                             float side[101],cap[101];
                             auto smooth=[](float x){x=std::clamp(x,0.f,1.f);return x*x*(3-2*x);};
                             for(int i=0;i<=100;++i){const float f=i/100.f;
@@ -1032,24 +1099,25 @@ void App::drawWindDialog() {
                             windGraph(profiles,3,101,0,c.radius,-vmax,vmax,"Radius (units), mid-height","Velocity (units/s)",0,c.core);
                             const float* axisData[]={along[0],along[1],along[2]};
                             windGraph(axisData,3,101,0,c.height,-vmax,vmax,"Along axis (units), at core radius","Velocity (units/s)");
-                        }else changed|=windVec(tr(Str::WindUIVelocity),z.current,"Constant local wind velocity XYZ (units/s).");
-                        ImGui::EndTabItem();
+                        }else {changed|=windVec(tr(Str::WindUIVelocity),z.current,"Constant local wind velocity XYZ (units/s).");boxDiagram(z);}
+                        shared::endSheetPage();ImGui::EndTabItem();
                     }
                     if(ImGui::BeginTabItem(tr(Str::WindUITiming))){
+            shared::beginSheetPage();
                         if(cyl){
                             changed|=windTiming(z,true);
                         } else ImGui::TextUnformatted(tr(Str::WindUIBoxConstant));
                         ImGui::Checkbox(tr(Str::WindUILiveGraph),&windLiveGraph_);windTip("Show actual recent strength of this local zone, rather than the predicted timing profile.");
                         if(windLiveGraph_)liveWindGraph(localWindHistory_[selectedWindZone_],true,settings_.worldScale);
                         else if(cyl&&z.intermittent)windTimingGraph(z,true);
-                        ImGui::EndTabItem();
+                        shared::endSheetPage();ImGui::EndTabItem();
                     }
-                    ImGui::EndTabBar();
+                    shared::endSheetBar();
                 }
             }
-            ImGui::EndTabItem();
+            shared::endSheetPage();ImGui::EndTabItem();
         }
-        ImGui::EndTabBar();
+        shared::endSheetBar();
     }
     // Keep the native capacity invariant even when a global contribution is enabled last.
     int active=0;for(bool b:settings_.windEnabled)if(b)++active;
@@ -1440,16 +1508,18 @@ void App::drawTerrainDialog() {
             surfaceDraft_.motion = defaultMotion(surfaceDraft_.shape);
         }
     }
-    if (ImGui::BeginTabBar("###surfaceTabs")) {
+    if (shared::beginSheetBar("###surfaceTabs")) {
         if (ImGui::BeginTabItem(tr(Str::EnvGeometry))) {
+            shared::beginSheetPage();
             ImGui::InputFloat(tr(Str::TerrainWidth), &terrainDraft_.width);
             ImGui::InputFloat(tr(Str::TerrainLength), &terrainDraft_.length);
             ImGui::InputFloat(tr(Str::TerrainElevation), &terrainDraft_.elevation);
             ImGui::InputFloat(tr(Str::TerrainSpacing), &terrainDraft_.spacing);
             ImGui::Checkbox(tr(Str::TerrainWire), &terrainDraftWire_);
-            ImGui::EndTabItem();
+            shared::endSheetPage();ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem(tr(Str::EnvAppearance))) {
+            shared::beginSheetPage();
             if (ImGui::InputText(tr(Str::TerrainMaterial), terrainDraftMaterial_, sizeof(terrainDraftMaterial_))) resetColour();
             if (ImGui::Button(tr(Str::TerrainBrowse))) {
                 terrainPickerResult_.clear();
@@ -1498,9 +1568,10 @@ void App::drawTerrainDialog() {
                 if (ImGui::Button(tr(Str::MsgCancel))) ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
-            ImGui::EndTabItem();
+            shared::endSheetPage();ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem(tr(Str::EnvDynamics))) {
+            shared::beginSheetPage();
             const Str motions[] = {Str::EnvStill, Str::EnvRipples, Str::EnvOpenOcean, Str::EnvShore, Str::EnvFlow, Str::EnvFalling};
             if (ImGui::BeginCombo(tr(Str::EnvMotion), tr(motions[int(surfaceDraft_.motion)]))) {
                 for (int i=0;i<6;++i) {
@@ -1537,9 +1608,9 @@ void App::drawTerrainDialog() {
                 ImGui::TextDisabled("%s", tr(Str::EnvWindNote));
                 ImGui::PopTextWrapPos();
             }
-            ImGui::EndTabItem();
+            shared::endSheetPage();ImGui::EndTabItem();
         }
-        ImGui::EndTabBar();
+        shared::endSheetBar();
     }
     ImGui::PushTextWrapPos(ImGui::GetCursorPos().x+470.0f);
     ImGui::TextDisabled("%s",tr(Str::EnvPhaseNote));

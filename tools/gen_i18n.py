@@ -772,7 +772,7 @@ S = [
  ("WindUIRadialOut", "Radial (+ outward)", "Radial (+ nach außen)", "径向（+ 向外）", "半径方向（+ 外向き）"),
  ("WindUIAxialForward", "Axial (+ forward)", "Axial (+ vorwärts)", "轴向（+ 向前）", "軸方向（+ 順方向）"),
  ("WindUITangentialProfile", "Tangential Profile", "Tangentialprofil", "切向分布", "接線方向プロファイル"),
- ("WindUIRankine", "Modified Rankine Vortex", "Modifizierter Rankine-Wirbel", "修正 Rankine 涡", "修正ランキン渦"),
+ ("WindUIRankine", "Modified-Rankine Vortex", "Modifizierter Rankine-Wirbel", "修正 Rankine 涡", "修正ランキン渦"),
  ("WindUISolidBody", "Solid-body Rotation", "Starrkörperrotation", "刚体旋转", "剛体回転"),
  ("WindUIAxialProfile", "Axial Profile", "Axialprofil", "轴向分布", "軸方向プロファイル"),
  ("WindUIUniform", "Uniform", "Gleichförmig", "均匀", "一様"),
@@ -865,6 +865,8 @@ S = [
  ("SceneOpen", "Open Scene (.efxscn)...", "Szene öffnen (.efxscn)...", "打开场景 (.efxscn)...", "シーンを開く (.efxscn)..."),
  ("SceneSave", "Save Scene (.efxscn)...", "Szene speichern (.efxscn)...", "保存场景 (.efxscn)...", "シーンを保存 (.efxscn)..."),
  ("SceneSaveEffectFirst", "Save the .efx effect separately before saving its scene.", "Speichern Sie zuerst den .efx-Effekt separat.", "请先单独保存 .efx 特效。", "先に .efx エフェクトを個別に保存してください。"),
+ ("SceneReset", "Reset Scene...", "Szene zurücksetzen...", "重置场景...", "シーンをリセット..."),
+ ("SceneResetConfirm", "Reset the active effect and shared preview environment? All local wind zones will be removed. Other documents, preferences and saved files will be preserved.", "Aktiven Effekt und Vorschau zurücksetzen? Alle lokalen Windzonen werden entfernt. Andere Dokumente, Einstellungen und gespeicherte Dateien bleiben erhalten.", "重置当前特效和共享预览环境？将删除所有局部风区，其他文档、首选项和已保存的文件不受影响。", "アクティブなエフェクトと共有プレビュー環境をリセットしますか？ローカル風ゾーンは削除されます。他の文書、設定、保存済みファイルは保持されます。"),
  ("SceneInvalid", "Invalid scene or missing/unreadable .efx reference.", "Ungültige Szene oder fehlende/unlesbare .efx-Referenz.", "场景无效或 .efx 引用缺失／不可读。", "無効なシーン、または .efx 参照が欠落／読み取り不可。"),
 ]
 

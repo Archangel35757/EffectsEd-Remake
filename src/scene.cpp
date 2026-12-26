@@ -356,7 +356,7 @@ Mesh WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
         }
         mean/=n+1;
         // Integrate phase, never multiply the current speed by absolute time.
-        phase_=std::fmod(phase_+tau*std::min(mean,100.0f)*0.12f*dt,tau);
+        phase_=std::fmod(phase_+tau*(0.25f+2.75f*(1-std::exp(-mean/24.0f)))*dt,tau);
         camera::Vec3 oldBase[n+1];
         for(int i=0;i<=n;++i) oldBase[i]=base_[i];
         nodes_[0]=base_[0]=top;
@@ -374,15 +374,16 @@ Mesh WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
             auto direction=camera::normalise(camera::normalise(old)*0.90f+target*0.10f);
             if(camera::length(direction)<1e-5f) direction=target;
             base_[i]=base_[i-1]+direction*segment;
-            spatial+=tau*std::min(mph*0.15f,15.0f)/n;
+            spatial+=tau*(0.65f+2.0f*(1-std::exp(-mph/25.0f)))/n;
             const float u=float(i)/n;
-            // Bounded inverse amplitude above 5 mph, smooth onset below it.
+            // Tail amplitude rises with speed and saturates; two traveling waves.
             const float t=std::clamp(mph/5.0f,0.0f,1.0f);
-            const float amplitude=4.0f*t*t*(3-2*t)*5.0f/std::max(5.0f,mph);
+            const float amplitude=t*t*(3-2*t)*(1.4f+3.9f*(1-std::exp(-mph/25.0f)));
             auto side=camera::cross(direction,{0,0,1});
             if(camera::length(side)<1e-4f) side=camera::cross(direction,{1,0,0});
             side=camera::normalise(side);
-            const auto offset=side*(amplitude*u*u*std::sin(spatial-phase_));
+            const auto vertical=camera::normalise(camera::cross(side,direction));
+            const auto offset=side*(amplitude*u*u*u*(0.76f*std::sin(spatial-phase_)+0.24f*std::sin(spatial*1.7f-phase_*2.0f)))+vertical*(amplitude*.20f*u*u*u*std::sin(spatial*1.25f-phase_));
             auto delta=direction*segment+offset-previousOffset;
             if(camera::length(delta)<1e-5f) delta=direction;
             nodes_[i]=nodes_[i-1]+camera::normalise(delta)*segment;
@@ -402,6 +403,8 @@ Mesh WindPennant::advance(const wind::Field& field, const camera::Vec3& foot,
     for(int j=1;j<=n;++j){
         const auto tangent=camera::normalise(nodes_[j]-nodes_[j-1]);
         auto d=widths[j-1]-tangent*camera::dot(widths[j-1],tangent);
+        const auto down=camera::Vec3{0,0,-1}-tangent*camera::dot({0,0,-1},tangent);
+        if(camera::length(down)>.15f) d=d*.80f+camera::normalise(down)*.20f;
         if(camera::length(d)<1e-4f){
             const camera::Vec3 ref=std::fabs(tangent.x)<.8f?camera::Vec3{1,0,0}:camera::Vec3{0,1,0};
             d=ref-tangent*camera::dot(ref,tangent);

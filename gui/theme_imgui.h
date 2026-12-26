@@ -113,7 +113,7 @@ inline void applyTheme(const theme::Theme& t, float scale = 1.0f) {
 
     col[ImGuiCol_Tab] = toImGui(p.control);
     col[ImGuiCol_TabHovered] = toImGui(p.controlHover);
-    col[ImGuiCol_TabSelected] = toImGui(p.panelBg);
+    col[ImGuiCol_TabSelected] = col[ImGuiCol_WindowBg];
     col[ImGuiCol_TabDimmed] = toImGui(p.headerBg);
     col[ImGuiCol_TabDimmedSelected] = toImGui(p.panelBg);
     col[ImGuiCol_TabSelectedOverline] = toImGui(p.accent);
@@ -147,6 +147,9 @@ inline void applyTheme(const theme::Theme& t, float scale = 1.0f) {
     style.ScrollbarRounding = 2.0f;
     style.GrabRounding = 2.0f;
     style.TabRounding = 2.0f;
+    style.TabBorderSize = 1.0f;
+    style.TabBarBorderSize = 1.0f;
+    style.TabBarOverlineSize = 0.0f;
 
     style.WindowBorderSize = 0.0f;
     style.ChildBorderSize = 1.0f;

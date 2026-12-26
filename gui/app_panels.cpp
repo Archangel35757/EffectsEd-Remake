@@ -88,6 +88,7 @@ void App::drawMenuBar() {
         ImGui::Separator();
         if (ImGui::MenuItem(tr(Str::SceneOpen))) cmdOpenScene();
         if (ImGui::MenuItem(tr(Str::SceneSave))) cmdSaveScene();
+        if (ImGui::MenuItem(tr(Str::SceneReset))) cmdResetScene();
         ImGui::Separator();
         if (ImGui::MenuItem(tr(Str::FileReloadAssets), "F5")) rescanAssets();
         hint(Str::HintReloadAssets);

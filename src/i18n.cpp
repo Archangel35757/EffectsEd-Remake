@@ -188,7 +188,7 @@ const Entry kTable[] = {
     {"Clear material", "Material entfernen", "清除材质", "マテリアルを解除"},  // TerrainClearMaterial
     {"Choose terrain shader/texture", "Gelände-Shader/Textur auswählen", "选择地形着色器/纹理", "地形シェーダー/テクスチャを選択"},  // TerrainChooseMaterial
     {"Surface wireframe", "Oberflächen-Drahtgitter", "表面线框", "表面ワイヤーフレーム"},  // TerrainWire
-    {"Frame Scene", "Szene einpassen", "取景场景", "シーン全体を表示"},  // TerrainFit
+    {"Fit Surface", "Oberfläche einpassen", "适应表面", "表面に合わせる"},  // TerrainFit
     {"Invalid or oversized surface.", "Ungültige oder zu große Oberfläche.", "表面无效或过大。", "無効または過大な表面。"},  // TerrainInvalid
     {"Environment surface preview is unavailable on this renderer.", "Umgebungsoberfläche ist mit diesem Renderer nicht verfügbar.", "此渲染器不支持环境表面预览。", "このレンダラーでは環境表面プレビューを利用できません。"},  // TerrainGLOnly
     {"Sun and Sky Settings", "Sonnen- und Himmeleinstellungen", "太阳与天空设置", "太陽と空の設定"},  // DialogSun
@@ -781,7 +781,7 @@ const Entry kTable[] = {
     {"Radial (+ outward)", "Radial (+ nach außen)", "径向（+ 向外）", "半径方向（+ 外向き）"},  // WindUIRadialOut
     {"Axial (+ forward)", "Axial (+ vorwärts)", "轴向（+ 向前）", "軸方向（+ 順方向）"},  // WindUIAxialForward
     {"Tangential Profile", "Tangentialprofil", "切向分布", "接線方向プロファイル"},  // WindUITangentialProfile
-    {"Modified Rankine Vortex", "Modifizierter Rankine-Wirbel", "修正 Rankine 涡", "修正ランキン渦"},  // WindUIRankine
+    {"Modified-Rankine Vortex", "Modifizierter Rankine-Wirbel", "修正 Rankine 涡", "修正ランキン渦"},  // WindUIRankine
     {"Solid-body Rotation", "Starrkörperrotation", "刚体旋转", "剛体回転"},  // WindUISolidBody
     {"Axial Profile", "Axialprofil", "轴向分布", "軸方向プロファイル"},  // WindUIAxialProfile
     {"Uniform", "Gleichförmig", "均匀", "一様"},  // WindUIUniform
@@ -874,6 +874,8 @@ const Entry kTable[] = {
     {"Open Scene (.efxscn)...", "Szene öffnen (.efxscn)...", "打开场景 (.efxscn)...", "シーンを開く (.efxscn)..."},  // SceneOpen
     {"Save Scene (.efxscn)...", "Szene speichern (.efxscn)...", "保存场景 (.efxscn)...", "シーンを保存 (.efxscn)..."},  // SceneSave
     {"Save the .efx effect separately before saving its scene.", "Speichern Sie zuerst den .efx-Effekt separat.", "请先单独保存 .efx 特效。", "先に .efx エフェクトを個別に保存してください。"},  // SceneSaveEffectFirst
+    {"Reset Scene...", "Szene zurücksetzen...", "重置场景...", "シーンをリセット..."},  // SceneReset
+    {"Reset the active effect and shared preview environment? All local wind zones will be removed. Other documents, preferences and saved files will be preserved.", "Aktiven Effekt und Vorschau zurücksetzen? Alle lokalen Windzonen werden entfernt. Andere Dokumente, Einstellungen und gespeicherte Dateien bleiben erhalten.", "重置当前特效和共享预览环境？将删除所有局部风区，其他文档、首选项和已保存的文件不受影响。", "アクティブなエフェクトと共有プレビュー環境をリセットしますか？ローカル風ゾーンは削除されます。他の文書、設定、保存済みファイルは保持されます。"},  // SceneResetConfirm
     {"Invalid scene or missing/unreadable .efx reference.", "Ungültige Szene oder fehlende/unlesbare .efx-Referenz.", "场景无效或 .efx 引用缺失／不可读。", "無効なシーン、または .efx 参照が欠落／読み取り不可。"},  // SceneInvalid
 };
 

@@ -1030,7 +1030,7 @@ void App::drawAxesOnTop(render::Renderer* renderer, const camera::Matrix& view, 
     renderer->setBlend(render::Blend::Opaque);
     renderer->setCulling(render::Cull::None);
     renderer->setFill(render::Fill::Solid);
-    renderer->setDepthTest(false);
+    renderer->setDepthTest(true);
     renderer->setDepthWrite(false);
     renderer->drawTriangles(reinterpret_cast<const render::Vertex*>(axisQuads_.vertices.data()),
                             static_cast<int>(axisQuads_.vertices.size()), axisQuads_.indices.data(),
@@ -1540,6 +1540,7 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
             packColour(flagHovered_||draggingFlag_?palette.text:palette.textDim),scene::rgba(255,255,255),settings_.worldScale);
         renderer->setCulling(render::Cull::None);
         renderer->setBlend(render::Blend::Opaque);
+        renderer->setDepthTest(true);renderer->setDepthWrite(true);renderer->setFill(render::Fill::Solid);
         renderer->drawTriangles(reinterpret_cast<const render::Vertex*>(pennant.vertices.data()),
             static_cast<int>(pennant.vertices.size()), pennant.indices.data(),
             static_cast<int>(pennant.indices.size()), render::kNoTexture);
@@ -1569,33 +1570,23 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
     // Die Achsen zuletzt, obenauf (wie im Original).
     drawAxesOnTop(renderer, view, innerH);
 
-    renderer->setDepthWrite(true);
-    renderer->endViewport();
-
-    // Das Bildschirmfoto NACH endViewport: vorher steht das Bild noch nicht
-    // fertig im Puffer, und man bekaeme die halbe Zeichnung.
-    if (pendingScreenshot_ != 0) {
-        takeScreenshot(renderer, pendingScreenshot_ == 2);
-        pendingScreenshot_ = 0;
-    }
-
-    const render::TextureId texture = renderer->viewportTexture();
-    if (texture != render::kNoTexture) {
-        // Texturkoordinaten drehen, wenn der Renderer es meldet. Bei OpenGL
-        // liegt der Ursprung unten links, ImGui erwartet ihn oben links —
-        // ohne das steht die ganze Ansicht auf dem Kopf.
-        const bool flipped = renderer->viewportTextureFlipped();
-        const ImVec2 uv0(0.0f, flipped ? 1.0f : 0.0f);
-        const ImVec2 uv1(1.0f, flipped ? 0.0f : 1.0f);
-        ImGui::Image(toImTexture(texture), ImVec2(innerW, innerH), uv0, uv1);
         if (settings_.drawRulers && !overdraw) {
             // Project signed world axes into the viewport, independently of Draw Axes.
             // Clip in homogeneous space before perspective division.
             const auto m = camera::multiply(proj, view);
-            auto* dl = ImGui::GetWindowDrawList();
-            const ImVec2 origin = ImGui::GetItemRectMin();
+            const ImVec2 origin(0,0);
             const ImVec2 end(origin.x + innerW, origin.y + innerH);
-            dl->PushClipRect(origin, end, true);
+            scene::LineSet marks;
+            auto line=[&](camera::Vec3 a,camera::Vec3 b,uint32_t ink){
+                marks.vertices.push_back({{a.x,a.y,a.z},{0,0},ink});
+                marks.vertices.push_back({{b.x,b.y,b.z},{0,0},ink});
+            };
+            const camera::Vec3 rightDir{view[0],view[4],view[8]},upDir{view[1],view[5],view[9]};
+            const camera::Vec3 towardEye{view[2],view[6],view[10]};
+            // Billboard ticks and vector digits share their world anchor depth.
+            auto offset=[&](camera::Vec3 anchor,float depth,float dx,float dy){
+                return anchor+rightDir*(dx*2*depth/(innerW*proj[0]))-upDir*(dy*2*depth/(innerH*proj[5]))+towardEye*(depth*0.00005f);
+            };
             std::vector<ImVec4> occupied;
             const float scale = settings_.worldScale;
             const float px = innerH * std::fabs(proj[5]) /
@@ -1644,8 +1635,9 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                 if(!(len>12)) continue;
                 const ImVec2 n(-dy/len,dx/len);
                 const auto c=colours[axis];
-                const ImU32 ink=ImGui::GetColorU32(ImVec4(c.r,c.g,c.b,0.82f));
-                dl->AddLine(a,b,ink,2.0f);
+                const uint32_t ink=scene::rgba(int(c.r*255),int(c.g*255),int(c.b*255),220);
+                auto world=[&](float v){return axis==0?camera::Vec3{v,0,0}:axis==1?camera::Vec3{0,v,0}:camera::Vec3{0,0,v};};
+                line(offset(world(left),clip(left).w,0,0),offset(world(right),clip(right).w,0,0),ink);
                 const float candidates[]={0.25f,0.5f,1,2,5,10,20,50,100,200,500,1000,2000,5000};
                 float feet=candidates[13];
                 for(float v:candidates) if(v*scale*px>=34 && (right-left)/(v*scale)<200) {feet=v;break;}
@@ -1656,7 +1648,11 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                     if(i==0) continue; // avoid three overlapping zero labels
                     const ImVec2 p=screen(i*step);
                     const ImVec2 q(p.x+n.x*5,p.y+n.y*5);
-                    dl->AddLine(ImVec2(p.x-n.x*3,p.y-n.y*3),q,ink,2.0f);
+                    const auto anchor=world(i*step);const float depth=clip(i*step).w;
+                    auto stroke=[&](float x0,float y0,float x1,float y1){
+                        line(offset(anchor,depth,x0-p.x,y0-p.y),offset(anchor,depth,x1-p.x,y1-p.y),ink);
+                    };
+                    stroke(p.x-n.x*3,p.y-n.y*3,q.x,q.y);
                     char label[32]; std::snprintf(label,sizeof(label),"%+g",static_cast<double>(i*feet));
                     const ImVec2 sz=ImGui::CalcTextSize(label);
                     const ImVec2 at(q.x+n.x*4+(n.x<0?-sz.x:0), q.y+n.y*4-sz.y*0.5f);
@@ -1665,14 +1661,43 @@ void App::drawViewport(render::Renderer* renderer, float width, float height) {
                     for(const auto& r:occupied)
                         if(box.x<r.z && box.z>r.x && box.y<r.w && box.w>r.y) {free=false;break;}
                     if(free){
-                        dl->AddText(at,ink,label);
-                        dl->AddText(ImVec2(at.x+0.65f,at.y),ink,label);
+                        // Seven-segment digits remain legible at a constant screen size.
+                        static const unsigned masks[]={0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f};
+                        static const float seg[][4]={{0,0,4,0},{4,0,4,4},{4,4,4,8},{0,8,4,8},{0,4,0,8},{0,0,0,4},{0,4,4,4}};
+                        float gx=at.x,gy=at.y+2;
+                        for(const char* ch=label;*ch;++ch,gx+=6){
+                            if(*ch>='0'&&*ch<='9'){for(int k=0;k<7;++k)if(masks[*ch-'0']&(1u<<k))stroke(gx+seg[k][0],gy+seg[k][1],gx+seg[k][2],gy+seg[k][3]);}
+                            else if(*ch=='+'||*ch=='-'){stroke(gx,gy+4,gx+4,gy+4);if(*ch=='+')stroke(gx+2,gy+2,gx+2,gy+6);}
+                            else if(*ch=='.')stroke(gx+2,gy+8,gx+3,gy+8);
+                        }
                         occupied.push_back(box);
                     }
                 }
             }
-            dl->PopClipRect();
+            renderer->setDepthTest(true);renderer->setDepthWrite(false);
+            renderer->setBlend(render::Blend::AlphaBlend);renderer->setCulling(render::Cull::None);
+            if(!marks.vertices.empty())renderer->drawLines(reinterpret_cast<const render::Vertex*>(marks.vertices.data()),int(marks.vertices.size()),1.0f);
         }
+
+    renderer->setDepthWrite(true);
+    renderer->endViewport();
+
+    // Das Bildschirmfoto NACH endViewport: vorher steht das Bild noch nicht
+    // fertig im Puffer, und man bekaeme die halbe Zeichnung.
+    if (pendingScreenshot_ != 0) {
+        takeScreenshot(renderer, pendingScreenshot_ == 2);
+        pendingScreenshot_ = 0;
+    }
+
+    const render::TextureId texture = renderer->viewportTexture();
+    if (texture != render::kNoTexture) {
+        // Texturkoordinaten drehen, wenn der Renderer es meldet. Bei OpenGL
+        // liegt der Ursprung unten links, ImGui erwartet ihn oben links —
+        // ohne das steht die ganze Ansicht auf dem Kopf.
+        const bool flipped = renderer->viewportTextureFlipped();
+        const ImVec2 uv0(0.0f, flipped ? 1.0f : 0.0f);
+        const ImVec2 uv1(1.0f, flipped ? 0.0f : 1.0f);
+        ImGui::Image(toImTexture(texture), ImVec2(innerW, innerH), uv0, uv1);
         testmarke::marke("ansicht");
 
         // Erst die Fahne, dann die Kamera: beide haengen an der linken
